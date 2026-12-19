@@ -175,7 +175,7 @@
 
   // ------------------------------------------------------------------ views
   function shell(active, inner) {
-    var nav = [['home', 'Home'], ['library', 'Library'], ['discover', 'Discover'], ['requests', 'Find &amp; request'], ['bookmarks', 'Bookmarks'], ['stats', 'Stats']];
+    var nav = [['home', 'Home'], ['library', 'Library'], ['discover', 'Discover'], ['motion', 'Motion comics'], ['requests', 'Find &amp; request'], ['bookmarks', 'Bookmarks'], ['stats', 'Stats']];
     var links = '';
     if (S.cfg && S.cfg.komgaUrl) { links += '<a class="btn small" href="' + esc(S.cfg.komgaUrl) + '" target="_blank" rel="noopener">Komga</a>'; }
     if (S.cfg && S.cfg.enhanced) { links += '<a class="btn small" href="' + PREFIX + '/web/#/configurationpage?name=Jellyfin%20Enhanced" target="_top" title="Jellyfin Enhanced settings">Jellyfin Enhanced</a>'; }
@@ -417,6 +417,49 @@
     })();
   }
 
+
+  // ------------------------------------------------------------------ motion comics (a Jellyfin video library; plays in Jellyfin's own player)
+  function motionLink(id) { return PREFIX + '/web/#/details?id=' + id; }
+  function motionImg(it) { return it.ImageTags && it.ImageTags.Primary ? PREFIX + '/Items/' + it.Id + '/Images/Primary?maxWidth=360&tag=' + it.ImageTags.Primary : ''; }
+  function motionLib() {
+    if (S.motionLib !== undefined) { return Promise.resolve(S.motionLib); }
+    return api('GET', '/Users/' + S.auth.userId + '/Views').then(function (v) {
+      var hit = (v.Items || []).filter(function (x) { return /motion\s*comics?/i.test(x.Name || ''); })[0];
+      return (S.motionLib = hit || null);
+    }).catch(function () { return (S.motionLib = null); });
+  }
+  function viewMotion(seriesId) {
+    shell('motion', '<h1>Motion comics</h1><div id="mo-body"><div class="cp-sub">Loading...</div></div>');
+    motionLib().then(function (lib) {
+      var box = $('#mo-body'); if (!box) { return; }
+      if (!lib) { box.innerHTML = '<div class="empty">There is no Motion Comics library you can see yet.</div>'; return; }
+      var base = '/Items?userId=' + S.auth.userId + '&Fields=Overview,ProductionYear,RunTimeTicks&EnableTotalRecordCount=false';
+      if (!seriesId) {
+        return api('GET', base + '&ParentId=' + lib.Id + '&Recursive=true&IncludeItemTypes=Series,Movie,Video&SortBy=SortName&SortOrder=Ascending').then(function (d) {
+          var list = d.Items || [];
+          if (!list.length) { box.innerHTML = '<div class="empty">Nothing in Motion Comics yet. New series appear here as they download.</div>'; return; }
+          box.innerHTML = '<div class="cp-sub">' + list.length + ' title' + (list.length === 1 ? '' : 's') + '. These play in the normal Jellyfin video player.</div><div class="grid" style="margin-top:14px">' + list.map(function (it) {
+            var img = motionImg(it), href = it.Type === 'Series' ? '#/motion/' + it.Id : motionLink(it.Id);
+            return '<a class="card" style="text-decoration:none;color:inherit" href="' + href + '"' + (it.Type === 'Series' ? '' : ' target="_top"') + '><div class="cover ph"' + (img ? ' style="background-image:url(\'' + img + '\')"' : '') + '></div><div class="meta"><div class="t">' + esc(it.Name) + '</div><div class="s">' + (it.ProductionYear || '') + '</div></div></a>';
+          }).join('') + '</div>';
+        });
+      }
+      return Promise.all([
+        api('GET', '/Items/' + seriesId + '?userId=' + S.auth.userId),
+        api('GET', base + '&ParentId=' + seriesId + '&Recursive=true&IncludeItemTypes=Episode&SortBy=ParentIndexNumber,IndexNumber,SortName&SortOrder=Ascending')
+      ]).then(function (r) {
+        var ser = r[0], eps = r[1].Items || [];
+        box.innerHTML = '<div class="row" style="margin-bottom:6px"><a href="#/motion">&larr; Motion comics</a></div><h2>' + esc(ser.Name) + '</h2>' +
+          (ser.Overview ? '<div class="cp-sub" style="max-width:760px;margin-bottom:12px">' + esc(ser.Overview) + '</div>' : '') +
+          (eps.length ? '<div style="margin-bottom:14px"><a class="btn primary" target="_top" href="' + motionLink(eps[0].Id) + '">&#9654; Play from the start</a></div>' : '') +
+          (eps.length ? '<div class="grid">' + eps.map(function (e) {
+            var img = motionImg(e), mins = e.RunTimeTicks ? Math.round(e.RunTimeTicks / 600000000) + ' min' : '', done = e.UserData && e.UserData.Played;
+            return '<a class="card" style="text-decoration:none;color:inherit" target="_top" href="' + motionLink(e.Id) + '"><div class="cover ph"' + (img ? ' style="background-image:url(\'' + img + '\')"' : '') + '>' + (done ? '<span class="badge done">&#10003;</span>' : '') + '</div><div class="meta"><div class="t">' + esc(e.Name) + '</div><div class="s">' + esc(mins) + '</div></div></a>';
+          }).join('') + '</div>' : '<div class="empty">No episodes downloaded yet.</div>');
+      });
+    }).catch(function (x) { var b = $('#mo-body'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
+  }
+
   // ------------------------------------------------------------------ router
   function route() {
     var h = location.hash || '#/home'; var m;
@@ -430,6 +473,7 @@
     window.scrollTo(0, 0);
     if (/^#\/library/.test(h)) { viewLibrary(); }
     else if ((m = /^#\/series\/(.+)$/.exec(h))) { viewSeries(decodeURIComponent(m[1])); }
+    else if ((m = /^#\/motion\/?([\w-]*)$/i.exec(h))) { viewMotion(m[1]); }
     else if (/^#\/discover/.test(h)) { viewDiscover(); }
     else if (/^#\/requests/.test(h)) { viewRequests(); }
     else if (/^#\/bookmarks/.test(h)) { viewBookmarks(); }
