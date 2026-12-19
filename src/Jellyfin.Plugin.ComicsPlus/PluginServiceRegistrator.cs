@@ -26,6 +26,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
                 var c = Plugin.Instance?.Configuration;
                 return (c?.MylarUrl ?? string.Empty, c?.MylarApiKey ?? string.Empty);
             }));
+        serviceCollection.AddSingleton(sp => new DiscoverClient(
+            sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
+            () => Plugin.Instance?.Configuration?.ComicVineApiKey ?? string.Empty));
         serviceCollection.AddSingleton<RequestWorker>();
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestWorker>());
         serviceCollection.AddSingleton<WebInjectionService>();

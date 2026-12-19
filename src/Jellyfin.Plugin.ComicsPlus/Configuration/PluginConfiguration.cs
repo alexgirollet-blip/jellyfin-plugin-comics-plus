@@ -11,6 +11,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Mylar3 API key (Mylar: Settings, Web Interface, API).</summary>
     public string MylarApiKey { get; set; } = string.Empty;
 
+    /// <summary>Optional ComicVine API key. Turns on the Discover tab (new and upcoming series).</summary>
+    public string ComicVineApiKey { get; set; } = string.Empty;
+
     /// <summary>Optional Komga address, shown as a link in the app.</summary>
     public string KomgaUrl { get; set; } = string.Empty;
 
@@ -48,6 +51,8 @@ public class PluginConfiguration : BasePluginConfiguration
         if (komga != KomgaUrl) { KomgaUrl = komga; changed = true; }
         var key = (MylarApiKey ?? string.Empty).Trim();
         if (key != MylarApiKey) { MylarApiKey = key; changed = true; }
+        var cv = (ComicVineApiKey ?? string.Empty).Trim();
+        if (cv != ComicVineApiKey) { ComicVineApiKey = cv; changed = true; }
         if (MaxRequestsPerUserPerDay < 0) { MaxRequestsPerUserPerDay = 0; changed = true; }
         if (MaxIssuesPerRequest < 0) { MaxIssuesPerRequest = 0; changed = true; }
         return changed;

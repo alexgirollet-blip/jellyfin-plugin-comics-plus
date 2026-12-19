@@ -1,7 +1,7 @@
 # JPRM-compatible plugin metadata. The release workflow reads these fields to write manifest.json.
 name: "Comics Plus"
 guid: "4b71450f-79bf-4347-970b-bcffc133e03b"
-version: "0.2.0.0"
+version: "0.3.0.0"
 targetAbi: "12.2.0.0"
 framework: "net10.0"
 overview: "A better comic reader and in-Jellyfin comic requests."
@@ -15,4 +15,4 @@ artifacts:
   - "Jellyfin.Plugin.ComicsPlus.dll"
   - "SharpCompress.dll"
 changelog: >
-  0.2.0.0. Comics you can request now also show on Jellyfin's own search page (new setting, on by default). Search answers are cached for ten minutes. 0.1.0.0. First release.
+  0.3.0.0. New Discover tab (new releases and coming soon, with a publisher filter, Marvel first) and an Open in Komga button on comic libraries. Needs a ComicVine API key in the settings. 0.2.0.0. Comics you can request now also show on Jellyfin's own search page (new setting, on by default). Search answers are cached for ten minutes. 0.1.0.0. First release.

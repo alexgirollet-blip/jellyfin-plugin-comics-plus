@@ -27,6 +27,7 @@ public class ComicsController : ControllerBase
     private readonly UserDataStore _store;
     private readonly RequestStore _requests;
     private readonly MylarClient _mylar;
+    private readonly DiscoverClient _discover;
     private readonly WebInjectionService _injection;
     private readonly EntryPointRegistrar _entries;
     private readonly ILogger<ComicsController> _logger;
@@ -37,6 +38,7 @@ public class ComicsController : ControllerBase
         UserDataStore store,
         RequestStore requests,
         MylarClient mylar,
+        DiscoverClient discover,
         WebInjectionService injection,
         EntryPointRegistrar entries,
         ILogger<ComicsController> logger)
@@ -46,6 +48,7 @@ public class ComicsController : ControllerBase
         _store = store;
         _requests = requests;
         _mylar = mylar;
+        _discover = discover;
         _injection = injection;
         _entries = entries;
         _logger = logger;
@@ -128,6 +131,7 @@ public class ComicsController : ControllerBase
             dailyLimit = c.MaxRequestsPerUserPerDay,
             killSwitch = KillSwitch.IsActive,
             replaceReader = c.ReplaceDefaultReader && !KillSwitch.IsActive,
+            discover = c.EnableRequests && _mylar.IsConfigured && _discover.IsConfigured,
             searchRequests = c.EnableSearchRequests && c.EnableRequests && _mylar.IsConfigured && !KillSwitch.IsActive,
         });
     }
@@ -356,6 +360,37 @@ public class ComicsController : ControllerBase
         {
             _logger.LogWarning(ex, "Comics Plus: search failed");
             return Err(502, "Search failed: " + ex.Message);
+        }
+    }
+
+    [HttpGet("Discover")]
+    [Authorize]
+    public async Task<ActionResult> Discover([FromQuery] string mode = "new")
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (!_discover.IsConfigured) { return Err(503, "Discover is not set up yet. An admin needs to add a ComicVine API key in the Comics Plus settings."); }
+        try
+        {
+            var items = await _discover.GetAsync(mode, HttpContext.RequestAborted).ConfigureAwait(false);
+            System.Collections.Generic.HashSet<string> have;
+            try { have = await _mylar.LibraryIdsAsync(HttpContext.RequestAborted).ConfigureAwait(false); }
+#pragma warning disable CA1031
+            catch (Exception ex) when (ex is not OperationCanceledException) { have = new System.Collections.Generic.HashSet<string>(); }
+#pragma warning restore CA1031
+            return Json(items.Select(i => new
+            {
+                i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description, i.Date,
+                inLibrary = have.Contains(i.ComicId),
+                requested = _requests.FindByComic(i.ComicId) is not null,
+            }));
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _logger.LogWarning("Comics Plus: discover failed: {Message}", ex.Message);
+            return Err(502, ex.Message);
         }
     }
 

@@ -175,7 +175,7 @@
 
   // ------------------------------------------------------------------ views
   function shell(active, inner) {
-    var nav = [['home', 'Home'], ['library', 'Library'], ['requests', 'Find &amp; request'], ['bookmarks', 'Bookmarks'], ['stats', 'Stats']];
+    var nav = [['home', 'Home'], ['library', 'Library'], ['discover', 'Discover'], ['requests', 'Find &amp; request'], ['bookmarks', 'Bookmarks'], ['stats', 'Stats']];
     var links = '';
     if (S.cfg && S.cfg.komgaUrl) { links += '<a class="btn small" href="' + esc(S.cfg.komgaUrl) + '" target="_blank" rel="noopener">Komga</a>'; }
     if (S.cfg && S.cfg.enhanced) { links += '<a class="btn small" href="' + PREFIX + '/web/#/configurationpage?name=Jellyfin%20Enhanced" target="_top" title="Jellyfin Enhanced settings">Jellyfin Enhanced</a>'; }
@@ -314,6 +314,38 @@
     }).catch(function (x) { if ($('#rq-list')) { $('#rq-list').innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
 
+
+  // ------------------------------------------------------------------ discover (new and upcoming series)
+  function viewDiscover() {
+    S.dc = S.dc || { mode: 'new', pub: 'Marvel', data: {} };
+    var off = !S.cfg.requests ? S.cfg.requestsOff : !S.cfg.discover ? 'Discover is not set up yet. An admin needs to add a ComicVine API key in the Comics Plus settings.' : null;
+    if (off) { shell('discover', '<h1>Discover</h1><div class="empty">' + esc(off) + '</div>'); return; }
+    shell('discover', '<h1>Discover</h1><div class="cp-sub">Series with new or upcoming issues. Requests are accepted automatically.</div>' +
+      '<div class="row" id="dc-modes" style="margin:12px 0 6px"></div><div class="row" id="dc-pubs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dc-res"><div class="cp-sub">Loading...</div></div>');
+    drawDiscover();
+    var mode = S.dc.mode;
+    if (S.dc.data[mode]) { return; }
+    api('GET', '/ComicsPlus/Discover?mode=' + mode).then(function (list) { S.dc.data[mode] = list; if (location.hash.indexOf('#/discover') === 0) { drawDiscover(); } })
+      .catch(function (x) { var b = $('#dc-res'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
+  }
+  function drawDiscover() {
+    var D = S.dc, list = D.data[D.mode];
+    $('#dc-modes').innerHTML = [['new', 'New releases'], ['upcoming', 'Coming soon']].map(function (m) { return '<button class="btn small' + (D.mode === m[0] ? ' primary' : '') + '" data-dmode="' + m[0] + '">' + m[1] + '</button>'; }).join('');
+    var box = $('#dc-res');
+    if (!list) { $('#dc-pubs').innerHTML = ''; box.innerHTML = '<div class="cp-sub">Loading from ComicVine...</div>'; return; }
+    var counts = {}; list.forEach(function (r) { var k = r.publisher || 'Other'; counts[k] = (counts[k] || 0) + 1; });
+    var pubs = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    if (D.pub !== 'All' && !counts[D.pub]) { D.pub = 'All'; }
+    $('#dc-pubs').innerHTML = ['All'].concat(pubs.slice(0, 12)).map(function (p) { return '<button class="btn small' + (D.pub === p ? ' primary' : '') + '" data-dpub="' + esc(p) + '">' + esc(p) + (p === 'All' ? ' (' + list.length + ')' : ' (' + counts[p] + ')') + '</button>'; }).join('');
+    var shown = list.filter(function (r) { return D.pub === 'All' || (r.publisher || 'Other') === D.pub; });
+    if (!shown.length) { box.innerHTML = '<div class="empty">Nothing here right now.</div>'; return; }
+    box._results = shown;
+    box.innerHTML = '<div class="grid">' + shown.map(function (r, i) {
+      var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
+      return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div><div class="s">' + (D.mode === 'new' ? 'Out ' : 'Due ') + esc(r.date) + '</div><div style="margin-top:8px">' + state + '</div></div></div>';
+    }).join('') + '</div>';
+  }
+
   // ------------------------------------------------------------------ router
   function route() {
     var h = location.hash || '#/home'; var m;
@@ -327,6 +359,7 @@
     window.scrollTo(0, 0);
     if (/^#\/library/.test(h)) { viewLibrary(); }
     else if ((m = /^#\/series\/(.+)$/.exec(h))) { viewSeries(decodeURIComponent(m[1])); }
+    else if (/^#\/discover/.test(h)) { viewDiscover(); }
     else if (/^#\/requests/.test(h)) { viewRequests(); }
     else if (/^#\/bookmarks/.test(h)) { viewBookmarks(); }
     else if (/^#\/stats/.test(h)) { viewStats(); }
@@ -334,11 +367,13 @@
   }
   root.addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]'); var act = e.target.closest('[data-act]');
+    var dm = e.target.closest('[data-dmode]'), dp = e.target.closest('[data-dpub]');
+    if (dm || dp) { if (dm) { S.dc.mode = dm.getAttribute('data-dmode'); viewDiscover(); } else { S.dc.pub = dp.getAttribute('data-dpub'); drawDiscover(); } return; }
     if (act) {
       var a = act.getAttribute('data-act');
       if (a === 'delbm') { e.stopPropagation(); api('DELETE', '/ComicsPlus/Bookmarks/' + act.getAttribute('data-id')).then(refreshMe).then(route); return; }
       if (a === 'req') {
-        e.stopPropagation(); var box = $('#rq-res'); var r = box._results[parseInt(act.getAttribute('data-i'), 10)];
+        e.stopPropagation(); var box = act.closest('#rq-res, #dc-res'); var r = box._results[parseInt(act.getAttribute('data-i'), 10)];
         act.disabled = true; act.textContent = 'Requesting...';
         api('POST', '/ComicsPlus/Requests', { comicId: r.comicId, name: r.name, year: r.year, publisher: r.publisher, image: r.image }).then(function (res) {
           act.outerHTML = '<span class="chip ok">Requested</span>'; toast(res.already ? 'Already requested.' : 'Requested. It is downloading now.'); loadRequests();

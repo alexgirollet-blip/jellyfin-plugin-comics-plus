@@ -76,7 +76,7 @@
     function renderSearch(box, q, list) {
       var head = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2>';
       if (!list.length) { box.innerHTML = head + '<p class="cp-note">Nothing found for "' + esc(q) + '" in the comic catalogue.</p>'; return; }
-      box.innerHTML = head + '<p class="cp-note">Requests are accepted automatically and download in the background. <a href="' + appUrl('').replace('#/read/', '#/requests') + '">Open Comics Plus</a></p><div class="cp-row">' +
+      box.innerHTML = head + '<p class="cp-note">Requests are accepted automatically and download in the background. <a href="' + appUrl('').replace('#/read/', '#/discover') + '">Discover new comics</a></p><div class="cp-row">' +
         list.slice(0, 14).map(function (r, i) {
           var st = r.inLibrary ? '<span class="cp-chip">In your library</span>' : r.requested ? '<span class="cp-chip">Requested</span>' : '<button type="button" class="cp-b" data-i="' + i + '">Request</button>';
           return '<div class="cp-card"><div class="cp-cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="cp-t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="cp-s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issues</div>' + st + '</div>';
@@ -119,14 +119,40 @@
     }
     function scheduleSearch() { clearTimeout(sq.timer); sq.timer = setTimeout(updateSearch, 900); }
 
+
+    // ---- "Open in Komga" button on comic (books) library pages ---------------------------------------
+    var kg = { id: null, ok: false, cache: {} };
+    function libraryParam() { var m = /[?&](?:topParentId|parentId)=([0-9a-f]{32})/i.exec(location.hash); return m ? m[1] : null; }
+    function updateKomga() {
+      try {
+        var c = window.__comicsPlusCfg, old = document.querySelector('.comicsplus-komga');
+        var id = c && c.komgaUrl && api() && api().getCurrentUserId() ? libraryParam() : null;
+        if (!id) { if (old) { old.remove(); } return; }
+        var show = function (ok) {
+          var o2 = document.querySelector('.comicsplus-komga');
+          if (!ok) { if (o2) { o2.remove(); } return; }
+          if (o2) { return; }
+          var a = document.createElement('a');
+          a.className = 'comicsplus-komga'; a.href = c.komgaUrl; a.target = '_blank'; a.rel = 'noopener';
+          a.innerHTML = '<span class="material-icons" aria-hidden="true" style="font-size:1.2em;vertical-align:-.2em">open_in_new</span> Open in Komga';
+          a.style.cssText = 'position:fixed;top:4.6em;right:1.2em;z-index:1000;padding:.55em 1em;border-radius:6px;background:var(--theme-primary-color,#00a4dc);color:#fff;text-decoration:none;font-size:.95em;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+          document.body.appendChild(a);
+        };
+        if (kg.cache[id] !== undefined) { show(kg.cache[id]); return; }
+        api().getItem(api().getCurrentUserId(), id).then(function (it) { kg.cache[id] = !!it && it.CollectionType === 'books'; if (libraryParam() === id) { show(kg.cache[id]); } }, function () { kg.cache[id] = false; });
+      } catch (e) { /* never break the page */ }
+    }
+    var kgTimer = null;
+    function scheduleKomga() { clearTimeout(kgTimer); kgTimer = setTimeout(updateKomga, 400); }
+
     var timer = null;
     function schedule() { clearTimeout(timer); timer = setTimeout(addButton, 250); }
-    window.addEventListener('hashchange', function () { schedule(); scheduleSearch(); });
-    new MutationObserver(function () { if (itemId()) { schedule(); } else if (/#\/search/.test(location.hash)) { scheduleSearch(); } }).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('hashchange', function () { schedule(); scheduleSearch(); scheduleKomga(); });
+    new MutationObserver(function () { if (itemId()) { schedule(); } else if (/#\/search/.test(location.hash)) { scheduleSearch(); } else if (libraryParam()) { scheduleKomga(); } }).observe(document.body, { childList: true, subtree: true });
     var wait = setInterval(function () {
       if (api() && api().getCurrentUserId && api().getCurrentUserId()) {
         clearInterval(wait);
-        config().then(function (c) { window.__comicsPlusCfg = c; if (c && !c.killSwitch) { schedule(); scheduleSearch(); } });
+        config().then(function (c) { window.__comicsPlusCfg = c; if (c && !c.killSwitch) { schedule(); scheduleSearch(); scheduleKomga(); } });
       }
     }, 1500);
     setTimeout(function () { clearInterval(wait); }, 120000);

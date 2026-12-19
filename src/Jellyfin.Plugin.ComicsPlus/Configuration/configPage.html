@@ -20,6 +20,8 @@
           <input is="emby-input" id="cpDaily" type="number" min="0" /></div>
         <div class="inputContainer"><label class="inputLabel" for="cpMaxIssues">Most issues to download per request (0 = all)</label>
           <input is="emby-input" id="cpMaxIssues" type="number" min="0" /></div>
+        <div class="inputContainer"><label class="inputLabel" for="cpCvKey">ComicVine API key (optional, turns on the Discover tab)</label>
+          <input is="emby-input" id="cpCvKey" type="password" autocomplete="off" /></div>
         <h3>Reader and menus</h3>
         <div class="inputContainer"><label class="inputLabel" for="cpKomga">Komga address (optional link)</label>
           <input is="emby-input" id="cpKomga" type="text" placeholder="https://comics.girolletserver.com" /></div>
@@ -58,6 +60,7 @@
           $('cpRequests').checked = !!c.EnableRequests;
           $('cpDaily').value = c.MaxRequestsPerUserPerDay;
           $('cpMaxIssues').value = c.MaxIssuesPerRequest;
+          $('cpCvKey').value = c.ComicVineApiKey ? KEEP : '';
           $('cpKomga').value = c.KomgaUrl || '';
           $('cpSidebar').checked = !!c.EnableSidebarPage;
           $('cpReadBtn').checked = !!c.EnableReadButton;
@@ -77,6 +80,7 @@
           c.EnableRequests = $('cpRequests').checked;
           c.MaxRequestsPerUserPerDay = parseInt($('cpDaily').value || '0', 10);
           c.MaxIssuesPerRequest = parseInt($('cpMaxIssues').value || '0', 10);
+          if ($('cpCvKey').value !== KEEP) { c.ComicVineApiKey = $('cpCvKey').value; }
           c.KomgaUrl = $('cpKomga').value;
           c.EnableSidebarPage = $('cpSidebar').checked;
           c.EnableReadButton = $('cpReadBtn').checked;
