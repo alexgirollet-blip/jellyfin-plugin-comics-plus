@@ -1,0 +1,638 @@
+{
+ "popular": [
+  "2127",
+  "2133",
+  "2128",
+  "2045",
+  "2190",
+  "7257",
+  "18023",
+  "4596",
+  "120309",
+  "120407",
+  "115897",
+  "71457",
+  "50941",
+  "21550",
+  "3622",
+  "4207",
+  "46568",
+  "18166",
+  "17993",
+  "5388",
+  "4691",
+  "5516",
+  "9419",
+  "5989",
+  "9723"
+ ],
+ "orders": [
+  {
+   "id": "spider",
+   "title": "Spider-Man, from the beginning",
+   "blurb": "Peter Parker's first story, the classic run, then the modern retellings and Miles Morales.",
+   "ids": [
+    "5533",
+    "2127",
+    "7257",
+    "42821",
+    "115897"
+   ]
+  },
+  {
+   "id": "cosmic",
+   "title": "Thanos and cosmic Marvel",
+   "blurb": "The Infinity Gauntlet and what came after, through Annihilation and the modern Guardians.",
+   "ids": [
+    "4596",
+    "4795",
+    "5019",
+    "20764",
+    "18137",
+    "19607",
+    "21550",
+    "66319"
+   ]
+  },
+  {
+   "id": "hickman",
+   "title": "Jonathan Hickman's Avengers saga",
+   "blurb": "One long story across the Avengers books, ending in Secret Wars.",
+   "ids": [
+    "54428",
+    "55330",
+    "66319",
+    "81833"
+   ]
+  },
+  {
+   "id": "krakoa",
+   "title": "X-Men: the Krakoa era",
+   "blurb": "The 2019 relaunch in reading order, starting with House of X and Powers of X.",
+   "ids": [
+    "120309",
+    "120407",
+    "122077",
+    "122488",
+    "122218",
+    "122668",
+    "139289"
+   ]
+  },
+  {
+   "id": "events",
+   "title": "Marvel's big events, in order",
+   "blurb": "The big crossover events from Civil War to Secret Empire, in the order they came out.",
+   "ids": [
+    "18023",
+    "18686",
+    "21076",
+    "30904",
+    "39611",
+    "47331",
+    "66319",
+    "73241",
+    "81833",
+    "90521",
+    "100840"
+   ]
+  },
+  {
+   "id": "image",
+   "title": "Image Comics essentials",
+   "blurb": "Five modern favourites that each work as a first read.",
+   "ids": [
+    "46568",
+    "18166",
+    "17993",
+    "59366",
+    "80426"
+   ]
+  },
+  {
+   "id": "dc",
+   "title": "DC and Vertigo classics",
+   "blurb": "The grown-up DC books that changed comics.",
+   "ids": [
+    "3622",
+    "4207",
+    "5516",
+    "5989",
+    "9419",
+    "9723"
+   ]
+  }
+ ],
+ "items": {
+  "2127": {
+   "comicId": "2127",
+   "name": "The Amazing Spider-Man",
+   "year": "1963",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2676366-amazingspiderman001.jpg",
+   "issues": 651,
+   "url": "https://comicvine.gamespot.com/the-amazing-spider-man/4050-2127/",
+   "description": "Volume 1."
+  },
+  "2133": {
+   "comicId": "2133",
+   "name": "The X-Men",
+   "year": "1963",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/5344/1355017-uxm_v1_001_01.jpg",
+   "issues": 141,
+   "url": "https://comicvine.gamespot.com/the-x-men/4050-2133/",
+   "description": "Volume 1."
+  },
+  "2128": {
+   "comicId": "2128",
+   "name": "The Avengers",
+   "year": "1963",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2464633-avengers001.jpg",
+   "issues": 403,
+   "url": "https://comicvine.gamespot.com/the-avengers/4050-2128/",
+   "description": "Volume 1."
+  },
+  "2045": {
+   "comicId": "2045",
+   "name": "Fantastic Four",
+   "year": "1961",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2677624-ff001.jpg",
+   "issues": 416,
+   "url": "https://comicvine.gamespot.com/fantastic-four/4050-2045/",
+   "description": "Volume 1."
+  },
+  "2190": {
+   "comicId": "2190",
+   "name": "Daredevil",
+   "year": "1964",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2677618-daredevil001.jpg",
+   "issues": 381,
+   "url": "https://comicvine.gamespot.com/daredevil/4050-2190/",
+   "description": "Volume 1"
+  },
+  "7257": {
+   "comicId": "7257",
+   "name": "Ultimate Spider-Man",
+   "year": "2000",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/4/44573-7257-51619-1-ultimate-spider-man.jpg",
+   "issues": 134,
+   "url": "https://comicvine.gamespot.com/ultimate-spider-man/4050-7257/",
+   "description": "Volume 1."
+  },
+  "18023": {
+   "comicId": "18023",
+   "name": "Civil War",
+   "year": "2006",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/443/82656-18023-105525-1-civil-war.jpg",
+   "issues": 7,
+   "url": "https://comicvine.gamespot.com/civil-war/4050-18023/",
+   "description": ""
+  },
+  "4596": {
+   "comicId": "4596",
+   "name": "The Infinity Gauntlet",
+   "year": "1991",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/6375308-8894791148-STL078742",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/the-infinity-gauntlet/4050-4596/",
+   "description": ""
+  },
+  "120309": {
+   "comicId": "120309",
+   "name": "House of X",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7016192-01.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/house-of-x/4050-120309/",
+   "description": " "
+  },
+  "120407": {
+   "comicId": "120407",
+   "name": "Powers of X",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7023036-01.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/powers-of-x/4050-120407/",
+   "description": " "
+  },
+  "115897": {
+   "comicId": "115897",
+   "name": "Miles Morales: Spider-Man",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/6721981-01.jpg",
+   "issues": 42,
+   "url": "https://comicvine.gamespot.com/miles-morales-spider-man/4050-115897/",
+   "description": " Volume 1."
+  },
+  "71457": {
+   "comicId": "71457",
+   "name": "Ms. Marvel",
+   "year": "2014",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/3619499-01a.jpg",
+   "issues": 19,
+   "url": "https://comicvine.gamespot.com/ms-marvel/4050-71457/",
+   "description": "Volume 3."
+  },
+  "50941": {
+   "comicId": "50941",
+   "name": "Hawkeye",
+   "year": "2012",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/3/31666/2696408-cover.jpg",
+   "issues": 22,
+   "url": "https://comicvine.gamespot.com/hawkeye/4050-50941/",
+   "description": "Volume 2."
+  },
+  "21550": {
+   "comicId": "21550",
+   "name": "Guardians of the Galaxy",
+   "year": "2008",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/9241/387000-21550-130199-1-guardians-of-the-gal.jpg",
+   "issues": 25,
+   "url": "https://comicvine.gamespot.com/guardians-of-the-galaxy/4050-21550/",
+   "description": "Volume 2"
+  },
+  "3622": {
+   "comicId": "3622",
+   "name": "Watchmen",
+   "year": "1986",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/8/80654/2184494-watchmen__1_pg_00.jpg",
+   "issues": 12,
+   "url": "https://comicvine.gamespot.com/watchmen/4050-3622/",
+   "description": ""
+  },
+  "4207": {
+   "comicId": "4207",
+   "name": "The Sandman",
+   "year": "1989",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/9116/2199272-01.jpg",
+   "issues": 75,
+   "url": "https://comicvine.gamespot.com/the-sandman/4050-4207/",
+   "description": "Volume 2."
+  },
+  "46568": {
+   "comicId": "46568",
+   "name": "Saga",
+   "year": "2012",
+   "publisher": "Image",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/10/108980/2260155-saga__1__2012_.jpg",
+   "issues": 72,
+   "url": "https://comicvine.gamespot.com/saga/4050-46568/",
+   "description": ""
+  },
+  "18166": {
+   "comicId": "18166",
+   "name": "The Walking Dead",
+   "year": "2003",
+   "publisher": "Image",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/308/90420-18166-106379-1-walking-dead.jpg",
+   "issues": 193,
+   "url": "https://comicvine.gamespot.com/the-walking-dead/4050-18166/",
+   "description": ""
+  },
+  "17993": {
+   "comicId": "17993",
+   "name": "Invincible",
+   "year": "2003",
+   "publisher": "Image",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/2185533-01.jpg",
+   "issues": 145,
+   "url": "https://comicvine.gamespot.com/invincible/4050-17993/",
+   "description": ""
+  },
+  "5388": {
+   "comicId": "5388",
+   "name": "Hellboy: Seed of Destruction",
+   "year": "1994",
+   "publisher": "Dark Horse Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/1/15776/9612532-hellboy-seeds1a.jpg",
+   "issues": 4,
+   "url": "https://comicvine.gamespot.com/hellboy-seed-of-destruction/4050-5388/",
+   "description": ""
+  },
+  "4691": {
+   "comicId": "4691",
+   "name": "Bone",
+   "year": "1991",
+   "publisher": "Cartoon Books",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/4/30861-4691-34352-1-bone.jpg",
+   "issues": 55,
+   "url": "https://comicvine.gamespot.com/bone/4050-4691/",
+   "description": ""
+  },
+  "5516": {
+   "comicId": "5516",
+   "name": "Preacher",
+   "year": "1995",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/2032970-01.jpg",
+   "issues": 66,
+   "url": "https://comicvine.gamespot.com/preacher/4050-5516/",
+   "description": ""
+  },
+  "9419": {
+   "comicId": "9419",
+   "name": "Y: The Last Man",
+   "year": "2002",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/9116/2199296-0001.jpg",
+   "issues": 60,
+   "url": "https://comicvine.gamespot.com/y-the-last-man/4050-9419/",
+   "description": ""
+  },
+  "5989": {
+   "comicId": "5989",
+   "name": "Transmetropolitan",
+   "year": "1997",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/9116/2199259-001.jpg",
+   "issues": 60,
+   "url": "https://comicvine.gamespot.com/transmetropolitan/4050-5989/",
+   "description": ""
+  },
+  "9723": {
+   "comicId": "9723",
+   "name": "Fables",
+   "year": "2002",
+   "publisher": "DC Comics",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/9245/283988-9723-110323-3-fables.jpg",
+   "issues": 161,
+   "url": "https://comicvine.gamespot.com/fables/4050-9723/",
+   "description": ""
+  },
+  "5533": {
+   "comicId": "5533",
+   "name": "Amazing Fantasy",
+   "year": "1962",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2431998-amazingfantasy15.jpg",
+   "issues": 4,
+   "url": "https://comicvine.gamespot.com/amazing-fantasy/4050-5533/",
+   "description": "Volume 1."
+  },
+  "42821": {
+   "comicId": "42821",
+   "name": "Ultimate Comics Spider-Man",
+   "year": "2011",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/10/105566/2006928-ultimate_spider_man_v2011__1__2011_11____page_1.jpg",
+   "issues": 31,
+   "url": "https://comicvine.gamespot.com/ultimate-comics-spider-man/4050-42821/",
+   "description": "Volume 2."
+  },
+  "4795": {
+   "comicId": "4795",
+   "name": "The Infinity War",
+   "year": "1992",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/1918219-01.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/the-infinity-war/4050-4795/",
+   "description": ""
+  },
+  "5019": {
+   "comicId": "5019",
+   "name": "The Infinity Crusade",
+   "year": "1993",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/1867/109280-5019-108552-1-infinity-crusade.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/the-infinity-crusade/4050-5019/",
+   "description": ""
+  },
+  "20764": {
+   "comicId": "20764",
+   "name": "Thanos",
+   "year": "2003",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/1/13340/321896-20764-124492-1-thanos.jpg",
+   "issues": 12,
+   "url": "https://comicvine.gamespot.com/thanos/4050-20764/",
+   "description": "Volume 1."
+  },
+  "18137": {
+   "comicId": "18137",
+   "name": "Annihilation",
+   "year": "2006",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/77/108866-18137-108532-1-annihilation.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/annihilation/4050-18137/",
+   "description": ""
+  },
+  "19607": {
+   "comicId": "19607",
+   "name": "Annihilation: Conquest",
+   "year": "2008",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/110017/2770763-ac_1_dcp_0000.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/annihilation-conquest/4050-19607/",
+   "description": ""
+  },
+  "66319": {
+   "comicId": "66319",
+   "name": "Infinity",
+   "year": "2013",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/3237209-01a.jpg",
+   "issues": 6,
+   "url": "https://comicvine.gamespot.com/infinity/4050-66319/",
+   "description": ""
+  },
+  "54428": {
+   "comicId": "54428",
+   "name": "Avengers",
+   "year": "2013",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/3/31666/2748468-cover.jpg",
+   "issues": 46,
+   "url": "https://comicvine.gamespot.com/avengers/4050-54428/",
+   "description": "Volume 5."
+  },
+  "55330": {
+   "comicId": "55330",
+   "name": "New Avengers",
+   "year": "2013",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/40/2782836-newavn2013001_dc11_lr.jpg",
+   "issues": 33,
+   "url": "https://comicvine.gamespot.com/new-avengers/4050-55330/",
+   "description": "Volume 3."
+  },
+  "81833": {
+   "comicId": "81833",
+   "name": "Secret Wars",
+   "year": "2015",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/4545264-01.jpg",
+   "issues": 9,
+   "url": "https://comicvine.gamespot.com/secret-wars/4050-81833/",
+   "description": ""
+  },
+  "122077": {
+   "comicId": "122077",
+   "name": "X-Men",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7109895-01.jpg",
+   "issues": 21,
+   "url": "https://comicvine.gamespot.com/x-men/4050-122077/",
+   "description": "Volume 6."
+  },
+  "122488": {
+   "comicId": "122488",
+   "name": "Excalibur",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7125469-01.jpg",
+   "issues": 26,
+   "url": "https://comicvine.gamespot.com/excalibur/4050-122488/",
+   "description": "Volume 4."
+  },
+  "122218": {
+   "comicId": "122218",
+   "name": "Marauders",
+   "year": "2019",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7116853-01.jpg",
+   "issues": 27,
+   "url": "https://comicvine.gamespot.com/marauders/4050-122218/",
+   "description": "Volume 1."
+  },
+  "122668": {
+   "comicId": "122668",
+   "name": "X-Force",
+   "year": "2020",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/7135757-01.jpg",
+   "issues": 50,
+   "url": "https://comicvine.gamespot.com/x-force/4050-122668/",
+   "description": "Volume 6."
+  },
+  "139289": {
+   "comicId": "139289",
+   "name": "Inferno",
+   "year": "2021",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/8178710-01.jpg",
+   "issues": 4,
+   "url": "https://comicvine.gamespot.com/inferno/4050-139289/",
+   "description": " "
+  },
+  "18686": {
+   "comicId": "18686",
+   "name": "World War Hulk",
+   "year": "2007",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/0/40/135179-18686-110435-1-world-war-hulk.jpg",
+   "issues": 5,
+   "url": "https://comicvine.gamespot.com/world-war-hulk/4050-18686/",
+   "description": ""
+  },
+  "21076": {
+   "comicId": "21076",
+   "name": "Secret Invasion",
+   "year": "2008",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/1/15776/2743383-si1a.jpg",
+   "issues": 8,
+   "url": "https://comicvine.gamespot.com/secret-invasion/4050-21076/",
+   "description": "Volume 1."
+  },
+  "30904": {
+   "comicId": "30904",
+   "name": "Siege",
+   "year": "2010",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/5/52045/1084030-siege001_dc11_0001.jpg",
+   "issues": 4,
+   "url": "https://comicvine.gamespot.com/siege/4050-30904/",
+   "description": ""
+  },
+  "39611": {
+   "comicId": "39611",
+   "name": "Fear Itself",
+   "year": "2011",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/2085030-01a.jpg",
+   "issues": 10,
+   "url": "https://comicvine.gamespot.com/fear-itself/4050-39611/",
+   "description": ""
+  },
+  "47331": {
+   "comicId": "47331",
+   "name": "Avengers Vs. X-Men",
+   "year": "2012",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/11/110017/2275022-www.jpg",
+   "issues": 13,
+   "url": "https://comicvine.gamespot.com/avengers-vs-x-men/4050-47331/",
+   "description": ""
+  },
+  "73241": {
+   "comicId": "73241",
+   "name": "Original Sin",
+   "year": "2014",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/4093765-01.jpg",
+   "issues": 18,
+   "url": "https://comicvine.gamespot.com/original-sin/4050-73241/",
+   "description": ""
+  },
+  "90521": {
+   "comicId": "90521",
+   "name": "Civil War II",
+   "year": "2016",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/5211082-00.jpg",
+   "issues": 9,
+   "url": "https://comicvine.gamespot.com/civil-war-ii/4050-90521/",
+   "description": ""
+  },
+  "100840": {
+   "comicId": "100840",
+   "name": "Secret Empire",
+   "year": "2017",
+   "publisher": "Marvel",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/5808960-00.jpg",
+   "issues": 11,
+   "url": "https://comicvine.gamespot.com/secret-empire/4050-100840/",
+   "description": ""
+  },
+  "59366": {
+   "comicId": "59366",
+   "name": "East of West",
+   "year": "2013",
+   "publisher": "Image",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/67663/2945777-01.jpg",
+   "issues": 45,
+   "url": "https://comicvine.gamespot.com/east-of-west/4050-59366/",
+   "description": ""
+  },
+  "80426": {
+   "comicId": "80426",
+   "name": "Descender",
+   "year": "2015",
+   "publisher": "Image",
+   "image": "https://comicvine.gamespot.com/a/uploads/scale_medium/6/66303/4425873-descender.jpg",
+   "issues": 32,
+   "url": "https://comicvine.gamespot.com/descender/4050-80426/",
+   "description": ""
+  }
+ }
+}

@@ -348,11 +348,11 @@
 
   // ------------------------------------------------------------------ discover (new and upcoming series)
   function viewDiscover() {
-    S.dc = S.dc || { mode: 'new', pub: 'Marvel', data: {} };
-    var off = !S.cfg.requests ? S.cfg.requestsOff : !S.cfg.discover ? 'Discover is not set up yet. An admin needs to add a ComicVine API key in the Comics Plus settings.' : null;
-    if (off) { shell('discover', '<h1>Discover</h1><div class="empty">' + esc(off) + '</div>'); return; }
-    shell('discover', '<h1>Discover</h1><div class="cp-sub">Series with new or upcoming issues. Requests are accepted automatically.</div>' +
-      '<form id="dc-form" class="row" style="margin:12px 0 6px"><input class="input" id="dc-q" style="flex:1;max-width:520px" placeholder="Search by title, writer or artist, e.g. Jonathan Hickman"><button class="btn primary">Search</button><button type="button" class="btn" id="dc-clear" style="display:none">Back to browsing</button></form><div class="row" id="dc-modes" style="margin:12px 0 6px"></div><div class="row" id="dc-pubs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dc-res"><div class="cp-sub">Loading...</div></div>');
+    S.dc = S.dc || { mode: 'popular', pub: 'Marvel', data: {} };
+    if (!S.cfg.requests) { shell('discover', '<h1>Discover</h1><div class="empty">' + esc(S.cfg.requestsOff) + '</div>'); return; }
+    shell('discover', '<h1>Discover</h1><div class="cp-sub">Popular picks, reading orders, and new or upcoming series. Requests are accepted automatically.</div>' +
+      '<form id="dc-form" class="row" style="margin:12px 0 6px"><input class="input" id="dc-q" style="flex:1;max-width:520px" placeholder="Search by title, writer or artist, e.g. Jonathan Hickman"><button class="btn primary">Search</button><button type="button" class="btn" id="dc-clear" style="display:none">Back to browsing</button></form>' +
+      '<div class="row" id="dc-modes" style="margin:12px 0 6px;flex-wrap:wrap"></div><div class="row" id="dc-pubs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dc-res"><div class="cp-sub">Loading...</div></div>');
     $('#dc-form').addEventListener('submit', function (e) {
       e.preventDefault(); var q = $('#dc-q').value.trim(); if (q.length < 2) { return; }
       S.dc.q = q; $('#dc-modes').style.display = 'none'; $('#dc-pubs').style.display = 'none'; $('#dc-clear').style.display = ''; runSearch(q, $('#dc-res'));
@@ -360,16 +360,42 @@
     $('#dc-clear').addEventListener('click', function () { S.dc.q = ''; $('#dc-q').value = ''; viewDiscover(); });
     S.dc.q = '';
     drawDiscover();
-    var mode = S.dc.mode;
-    if (S.dc.data[mode]) { return; }
-    api('GET', '/ComicsPlus/Discover?mode=' + mode).then(function (list) { S.dc.data[mode] = list; if (location.hash.indexOf('#/discover') === 0) { drawDiscover(); } })
+    var mode = S.dc.mode, live = mode === 'new' || mode === 'upcoming';
+    if (live ? S.dc.data[mode] : S.dc.cur) { return; }
+    var path = live ? '/ComicsPlus/Discover?mode=' + mode : '/ComicsPlus/Curated';
+    api('GET', path).then(function (d) { if (live) { S.dc.data[mode] = d; } else { S.dc.cur = d; } if (location.hash.indexOf('#/discover') === 0) { drawDiscover(); } })
       .catch(function (x) { var b = $('#dc-res'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
+  function curatedList(mode) {
+    var c = S.dc.cur; if (!c) { return null; }
+    var list = c.popular.map(function (id) { return c.items[id]; }).filter(Boolean);
+    if (mode === 'chrono') { list = list.slice().sort(function (a, b) { return (parseInt(a.year, 10) || 0) - (parseInt(b.year, 10) || 0) || natural(a.name, b.name); }); }
+    return list;
+  }
   function drawDiscover() {
-    var D = S.dc, list = D.data[D.mode];
-    $('#dc-modes').innerHTML = [['new', 'New releases'], ['upcoming', 'Coming soon']].map(function (m) { return '<button class="btn small' + (D.mode === m[0] ? ' primary' : '') + '" data-dmode="' + m[0] + '">' + m[1] + '</button>'; }).join('');
+    var D = S.dc, live = D.mode === 'new' || D.mode === 'upcoming';
+    $('#dc-modes').innerHTML = [['popular', 'Popular'], ['chrono', 'Popular by year'], ['orders', 'Reading orders'], ['new', 'New releases'], ['upcoming', 'Coming soon']].map(function (m) { return '<button class="btn small' + (D.mode === m[0] ? ' primary' : '') + '" data-dmode="' + m[0] + '">' + m[1] + '</button>'; }).join('');
     var box = $('#dc-res');
-    if (!list) { $('#dc-pubs').innerHTML = ''; box.innerHTML = '<div class="cp-sub">Loading from ComicVine...</div>'; return; }
+    if (live && !S.cfg.discover) { $('#dc-pubs').innerHTML = ''; box.innerHTML = '<div class="empty">New and upcoming series need a ComicVine API key. An admin can add one in the Comics Plus settings.</div>'; return; }
+    if (D.mode === 'orders') {
+      $('#dc-pubs').innerHTML = '';
+      if (!D.cur) { box.innerHTML = '<div class="cp-sub">Loading...</div>'; return; }
+      var flat = [];
+      box.innerHTML = D.cur.orders.map(function (o, oi) {
+        var missing = 0;
+        var cards = o.ids.map(function (id, n) {
+          var r = D.cur.items[id]; if (!r) { return ''; } flat.push(r);
+          if (!r.inLibrary && !r.requested) { missing++; }
+          var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + (flat.length - 1) + '">Request</button>';
+          return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"><span class="badge">' + (n + 1) + '</span></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div><div style="margin-top:8px">' + state + '</div></div></div>';
+        }).join('');
+        return '<section class="ord"><h2>' + esc(o.title) + '</h2><div class="cp-sub">' + esc(o.blurb) + '</div><div class="ord-row">' + cards + '</div>' +
+          (missing ? '<div style="margin:8px 0 22px"><button class="btn small" data-oreq="' + oi + '">Request all missing (' + missing + ')</button></div>' : '<div class="cp-sub" style="margin:8px 0 22px">You have or have requested all of these.</div>') + '</section>';
+      }).join('');
+      box._results = flat; return;
+    }
+    var list = live ? D.data[D.mode] : curatedList(D.mode);
+    if (!list) { $('#dc-pubs').innerHTML = ''; box.innerHTML = '<div class="cp-sub">Loading...</div>'; return; }
     var counts = {}; list.forEach(function (r) { var k = r.publisher || 'Other'; counts[k] = (counts[k] || 0) + 1; });
     var pubs = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
     if (D.pub !== 'All' && !counts[D.pub]) { D.pub = 'All'; }
@@ -378,9 +404,17 @@
     if (!shown.length) { box.innerHTML = '<div class="empty">Nothing here right now.</div>'; return; }
     box._results = shown;
     box.innerHTML = '<div class="grid">' + shown.map(function (r, i) {
-      var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
-      return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div><div class="s">' + (D.mode === 'new' ? 'Out ' : 'Due ') + esc(r.date) + '</div><div style="margin-top:8px">' + state + '</div></div></div>';
+      return resultCard(r, i, r.date ? '<div class="s">' + (D.mode === 'new' ? 'Out ' : 'Due ') + esc(r.date) + '</div>' : '');
     }).join('') + '</div>';
+  }
+  function requestAllInOrder(oi) {
+    var o = S.dc.cur.orders[oi], todo = o.ids.map(function (id) { return S.dc.cur.items[id]; }).filter(function (r) { return r && !r.inLibrary && !r.requested; }), done = 0;
+    (function next() {
+      var r = todo.shift(); if (!r) { toast('Requested ' + done + ' series.'); drawDiscover(); return; }
+      api('POST', '/ComicsPlus/Requests', { comicId: r.comicId, name: r.name, year: r.year, publisher: r.publisher, image: r.image }).then(function () {
+        r.requested = true; done++; drawDiscover(); next();
+      }).catch(function (x) { toast((done ? 'Requested ' + done + ', then stopped: ' : '') + x.message); drawDiscover(); });
+    })();
   }
 
   // ------------------------------------------------------------------ router
@@ -404,6 +438,8 @@
   }
   root.addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]'); var act = e.target.closest('[data-act]');
+    var oreq = e.target.closest('[data-oreq]');
+    if (oreq) { oreq.disabled = true; oreq.textContent = 'Requesting...'; requestAllInOrder(parseInt(oreq.getAttribute('data-oreq'), 10)); return; }
     var cp = e.target.closest('[data-cpub]');
     if (cp) { var cbox = cp.closest('#rq-res, #dc-res'); if (cbox) { cbox._crPub = cp.getAttribute('data-cpub'); drawSearch(cbox); } return; }
     var dm = e.target.closest('[data-dmode]'), dp = e.target.closest('[data-dpub]');
@@ -415,7 +451,7 @@
         e.stopPropagation(); var box = act.closest('#rq-res, #dc-res'); var r = box._results[parseInt(act.getAttribute('data-i'), 10)];
         act.disabled = true; act.textContent = 'Requesting...';
         api('POST', '/ComicsPlus/Requests', { comicId: r.comicId, name: r.name, year: r.year, publisher: r.publisher, image: r.image }).then(function (res) {
-          act.outerHTML = '<span class="chip ok">Requested</span>'; toast(res.already ? 'Already requested.' : 'Requested. It is downloading now.'); loadRequests();
+          r.requested = true; act.outerHTML = '<span class="chip ok">Requested</span>'; toast(res.already ? 'Already requested.' : 'Requested. It is downloading now.'); loadRequests();
         }).catch(function (x) { act.disabled = false; act.textContent = 'Request'; toast(x.message); });
         return;
       }
@@ -434,7 +470,7 @@
     el.innerHTML = '<div class="rd-stage"><div class="rd-msg">Opening...</div></div>' +
       '<div class="rd-zone l" data-z="-1"><span class="hint">&#8249;</span></div><div class="rd-zone r" data-z="1"><span class="hint">&#8250;</span></div>' +
       '<div class="rd-bar top"><button class="ib" data-r="close" title="Close (Esc)">&#10005;</button><div class="rd-title"></div>' +
-      '<button class="ib" data-r="bm" title="Bookmark (B)">&#128278;</button><button class="ib" data-r="settings" title="Reader settings">&#9881;</button></div>' +
+      '<button class="ib" data-r="cine" title="Watch like a movie (W)">&#9654;</button><button class="ib" data-r="bm" title="Bookmark (B)">&#128278;</button><button class="ib" data-r="settings" title="Reader settings">&#9881;</button></div>' +
       '<div class="rd-bar bottom"><div class="rd-slider"><span class="cp-sub" data-r="l1" style="min-width:34px"></span><input type="range" min="0" max="0" value="0" data-r="slider"><span class="cp-sub" data-r="l2" style="min-width:34px;text-align:right"></span></div></div>';
     document.body.appendChild(el); RD.el = el; document.body.style.overflow = 'hidden';
     bindReader();
@@ -471,6 +507,7 @@
       if (b) {
         var a = b.getAttribute('data-r');
         if (a === 'close') { history.length > 1 && /^#\/read\//.test(location.hash) ? history.back() : closeReader(false); }
+        else if (a === 'cine') { startCinema(); }
         else if (a === 'bm') { toggleBookmark(); }
         else if (a === 'settings') { togglePanel(); }
         else if (a === 'next-issue') { gotoIssue(1); }
@@ -494,6 +531,7 @@
     r.keyFn = function (e) {
       if (!RD || e.ctrlKey || e.metaKey || e.altKey) { return; }
       var t = e.target; if (t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) { return; }
+      if (RD.cine) { cineKey(e); return; }
       var k = e.key; var used = true; var kc = e.keyCode;
       // TV remote (Tizen/webOS): D-pad turns pages, OK = next, Back = close, Up = controls, Down = settings.
       if (RD.panel && /^Arrow/.test(k) || (RD.ended && (k === 'Enter' || /^Arrow/.test(k)))) { return; }
@@ -509,7 +547,7 @@
       else if (k === 'f' || k === 'F') { toggleFullscreen(); } else if (k === 'b' || k === 'B') { toggleBookmark(); }
       else if (k === 'd' || k === 'D') { setSetting('mode', RD.settings.mode === 'double' ? 'single' : 'double'); }
       else if (k === 'r' || k === 'R') { setSetting('rtl', !RD.settings.rtl); } else if (k === 'n' || k === 'N') { setSetting('night', !RD.settings.night); }
-      else if (k === 'z' || k === 'Z') { toggleZoom(); } else if (k === 's' || k === 'S') { togglePanel(); } else if (k === 'h' || k === 'H') { r.ui = !r.ui; r.el.classList.toggle('ui-off', !r.ui); }
+      else if (k === 'w' || k === 'W') { startCinema(); } else if (k === 'z' || k === 'Z') { toggleZoom(); } else if (k === 's' || k === 'S') { togglePanel(); } else if (k === 'h' || k === 'H') { r.ui = !r.ui; r.el.classList.toggle('ui-off', !r.ui); }
       else { used = false; }
       if (used) { e.preventDefault(); e.stopPropagation(); }
     };
@@ -665,6 +703,186 @@
     }
   }
 
+
+  // ------------------------------------------------------------------ cinema: watch a comic like a movie
+  // The camera glides over each page, panel by panel, at a readable pace. Nothing to press once it starts.
+  var CINE_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+  function cineSavedSpeed() { var v = parseFloat(localStorage.getItem('cp-cine-speed')); return CINE_SPEEDS.indexOf(v) >= 0 ? v : 1; }
+
+  // Finds the panels on a page by looking for the gutters between them (a recursive cut, rows then columns).
+  // Returns rectangles as fractions of the page, in reading order, or [] when the page has no clear panels.
+  function detectPanels(img, rtl) {
+    var iw = img.naturalWidth, ih = img.naturalHeight; if (!iw || !ih) { return []; }
+    var sc = Math.min(1, 480 / Math.max(iw, ih)), w = Math.max(8, Math.round(iw * sc)), h = Math.max(8, Math.round(ih * sc));
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, h);
+    var px; try { px = cx.getImageData(0, 0, w, h).data; } catch (e) { return []; }
+    var lum = new Uint8Array(w * h), i;
+    for (i = 0; i < w * h; i++) { lum[i] = (px[i * 4] * 30 + px[i * 4 + 1] * 59 + px[i * 4 + 2] * 11) / 100; }
+    var edge = [], mx = Math.max(2, Math.round(w * 0.02)), my = Math.max(2, Math.round(h * 0.02)), x, y;
+    for (y = 0; y < h; y += 2) { for (x = 0; x < w; x++) { if (y < my || y >= h - my || x < mx || x >= w - mx) { edge.push(lum[y * w + x]); } } }
+    edge.sort(function (a, b) { return a - b; }); var bg = edge[edge.length >> 1], tol = 40;
+    var isBg = new Uint8Array(w * h); for (i = 0; i < w * h; i++) { isBg[i] = Math.abs(lum[i] - bg) <= tol ? 1 : 0; }
+    var minGap = Math.max(2, Math.round(Math.min(w, h) * 0.006)), minBand = Math.round(Math.min(w, h) * 0.05), out = [];
+    function lineBg(axis, k, a0, a1, b0, b1) { // axis 0: row k over x a0..a1; axis 1: column k over y b0..b1
+      var n = 0, tot = 0, j;
+      if (axis === 0) { for (j = a0; j < a1; j++) { n += isBg[k * w + j]; } tot = a1 - a0; } else { for (j = b0; j < b1; j++) { n += isBg[j * w + k]; } tot = b1 - b0; }
+      return tot > 0 && n / tot >= 0.93;
+    }
+    function bands(x0, y0, x1, y1, axis) { // axis 0: split into rows (cuts along y); axis 1: columns
+      var s0 = axis === 0 ? y0 : x0, s1 = axis === 0 ? y1 : x1, res = [], start = null, gap = 0, k;
+      for (k = s0; k <= s1; k++) {
+        var g = k < s1 ? lineBg(axis === 0 ? 0 : 1, k, x0, x1, y0, y1) : true;
+        if (!g) { if (start === null) { start = k; } gap = 0; } else if (start !== null) { gap++; if (gap >= minGap || k === s1) { var end = k - gap + 1; if (end - start >= minBand) { res.push([start, end]); } start = null; gap = 0; } }
+      }
+      return res;
+    }
+    function trim(x0, y0, x1, y1) {
+      var a = x1, b = y1, c = x0, d = y0, yy, xx;
+      for (yy = y0; yy < y1; yy++) { for (xx = x0; xx < x1; xx++) { if (!isBg[yy * w + xx]) { if (xx < a) { a = xx; } if (xx > c) { c = xx; } if (yy < b) { b = yy; } if (yy > d) { d = yy; } } } }
+      return c > a && d > b ? [a, b, c + 1, d + 1] : null;
+    }
+    function cut(x0, y0, x1, y1, axis, depth, other) {
+      var bs = bands(x0, y0, x1, y1, axis);
+      if (bs.length <= 1 || depth >= 6) {
+        if (bs.length === 1) { if (axis === 0) { y0 = bs[0][0]; y1 = bs[0][1]; } else { x0 = bs[0][0]; x1 = bs[0][1]; } }
+        if (!other && depth < 6) { return cut(x0, y0, x1, y1, 1 - axis, depth, true); }
+        var t = trim(x0, y0, x1, y1); if (t) { out.push(t); } return;
+      }
+      if (rtl && axis === 1) { bs = bs.slice().reverse(); }
+      bs.forEach(function (b) { if (axis === 0) { cut(x0, b[0], x1, b[1], 1, depth + 1, false); } else { cut(b[0], y0, b[1], y1, 0, depth + 1, false); } });
+    }
+    cut(0, 0, w, h, 0, 0, false);
+    var total = w * h, list = out.filter(function (r) { return (r[2] - r[0]) * (r[3] - r[1]) >= total * 0.02; });
+    var cover = list.reduce(function (a, r) { return a + (r[2] - r[0]) * (r[3] - r[1]); }, 0);
+    if (list.length < 2 || list.length > 16 || cover < total * 0.35) { return []; }
+    return list.map(function (r) { return { x: r[0] / w, y: r[1] / h, w: (r[2] - r[0]) / w, h: (r[3] - r[1]) / h }; });
+  }
+
+  // Camera stops for one page: a wide shot, then a close shot of each panel.
+  function cineStops(img, first, rtl, vw, vh) {
+    var iw = img.naturalWidth, ih = img.naturalHeight, fit = Math.min(vw / iw, vh / ih), maxS = fit * 3.4;
+    var stops = [{ s: fit, cx: iw / 2, cy: ih / 2, dwell: first ? 2.6 : 1.2, slow: false }];
+    if (first) { return stops; }
+    var panels = detectPanels(img, rtl);
+    if (panels.length >= 2) {
+      panels.forEach(function (p) {
+        var pw = p.w * iw, ph = p.h * ih, s = clamp(Math.min(vw / (pw * 1.06), vh / (ph * 1.06)), fit, maxS), frac = p.w * p.h;
+        stops.push({ s: s, cx: (p.x + p.w / 2) * iw, cy: (p.y + p.h / 2) * ih, dwell: 1.7 + 3.4 * Math.sqrt(frac), slow: false });
+      });
+    } else {
+      var sBand = clamp(Math.min(vw / iw, vh / (ih * 0.42)), fit, maxS);
+      if (ih / iw > 1.15 && sBand > fit * 1.25) { [0.22, 0.5, 0.78].forEach(function (f) { stops.push({ s: sBand, cx: iw / 2, cy: ih * f, dwell: 2.8, slow: false }); }); }
+      else { stops.push({ s: Math.min(fit * 1.18, maxS), cx: iw / 2, cy: ih / 2, dwell: 3.6, slow: true }); }
+    }
+    return stops;
+  }
+  function cineTransform(st, iw, ih, vw, vh) {
+    var tx = vw / 2 - st.cx * st.s, ty = vh / 2 - st.cy * st.s, W = iw * st.s, H = ih * st.s;
+    tx = W <= vw ? (vw - W) / 2 : clamp(tx, vw - W, 0); ty = H <= vh ? (vh - H) / 2 : clamp(ty, vh - H, 0);
+    return 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + st.s.toFixed(4) + ')';
+  }
+  function cineWait(c, gen, sec) { // seconds of "movie time"; honours pause and speed; resolves false if cancelled
+    return new Promise(function (res) {
+      var el = 0, t = setInterval(function () {
+        if (c.gen !== gen) { clearInterval(t); res(false); return; }
+        if (!c.paused) { el += 0.08 * c.speed; if (el >= sec) { clearInterval(t); res(true); } }
+      }, 80);
+    });
+  }
+  function cineLoad(url) { return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error('image')); }; im.src = url; }); }
+
+  function startCinema() {
+    var r = RD; if (!r || r.cine || r.ended || !r.count) { return; }
+    if (r.panel) { togglePanel(); }
+    var ov = document.createElement('div'); ov.className = 'rd-cine';
+    ov.innerHTML = '<div class="cine-view"><img class="cine-img" alt=""></div><div class="cine-hud"><button class="ib" data-c="prev" title="Previous page">&#9198;</button><button class="ib" data-c="pause" title="Pause (Space)">&#10074;&#10074;</button><button class="ib" data-c="next" title="Next page">&#9197;</button>' +
+      '<span class="cine-sep"></span><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
+      '<span class="cine-sep"></span><span class="cine-pg"></span><button class="ib" data-c="exit" title="Stop watching (Esc)">&#10005;</button></div>';
+    r.el.appendChild(ov);
+    var c = r.cine = { el: ov, speed: cineSavedSpeed(), paused: false, gen: 0, page: r.page, idleT: null };
+    var speedEl = $('.cine-speed', ov);
+    function showSpeed() { speedEl.textContent = c.speed + '\u00d7'; }
+    function wake() { ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000); }
+    showSpeed(); wake();
+    ov.addEventListener('mousemove', wake); ov.addEventListener('touchstart', wake, { passive: true });
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-c]'); wake();
+      if (!b) { cineCmd('pause'); return; }
+      cineCmd(b.getAttribute('data-c'));
+    });
+    toast('Watching like a movie. Space pauses, Up and Down change speed, Esc stops.');
+    cineRun(c, ++c.gen);
+  }
+  function cineCmd(cmd) {
+    var r = RD, c = r && r.cine; if (!c) { return; }
+    var ov = c.el;
+    if (cmd === 'pause') { c.paused = !c.paused; $('[data-c=pause]', ov).innerHTML = c.paused ? '&#9654;' : '&#10074;&#10074;'; }
+    else if (cmd === 'fast' || cmd === 'slow') {
+      var i = CINE_SPEEDS.indexOf(c.speed); i = clamp(i + (cmd === 'fast' ? 1 : -1), 0, CINE_SPEEDS.length - 1); c.speed = CINE_SPEEDS[i]; localStorage.setItem('cp-cine-speed', String(c.speed));
+      $('.cine-speed', ov).textContent = c.speed + '\u00d7';
+    }
+    else if (cmd === 'next' || cmd === 'prev') {
+      var np = c.page + (cmd === 'next' ? 1 : -1);
+      if (np >= r.count) { stopCinema(); showEnd(); return; }
+      c.page = Math.max(0, np); cineRun(c, ++c.gen);
+    }
+    else if (cmd === 'exit') { stopCinema(); }
+    ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000);
+  }
+  function stopCinema() {
+    var r = RD, c = r && r.cine; if (!c) { return; }
+    c.gen++; clearTimeout(c.idleT); c.el.remove(); r.cine = null;
+    showPage(clamp(c.page, 0, r.count - 1), true);
+  }
+  function cineKey(e) {
+    var k = e.key, kc = e.keyCode, used = true;
+    if (k === 'Escape' || kc === 10009 || k === 'XF86Back' || k === 'w' || k === 'W') { cineCmd('exit'); }
+    else if (k === ' ' || k === 'k' || k === 'K' || k === 'Enter' || kc === 415 || kc === 19) { cineCmd('pause'); }
+    else if (k === 'ArrowUp' || k === '+' || k === '=') { cineCmd('fast'); } else if (k === 'ArrowDown' || k === '-') { cineCmd('slow'); }
+    else if (k === 'ArrowRight' || kc === 417) { cineCmd(RD.settings.rtl ? 'prev' : 'next'); } else if (k === 'ArrowLeft' || kc === 412) { cineCmd(RD.settings.rtl ? 'next' : 'prev'); }
+    else if (k === 'f' || k === 'F') { toggleFullscreen(); }
+    else { used = false; }
+    if (used) { e.preventDefault(); e.stopPropagation(); }
+  }
+  function cineRun(c, gen) {
+    var r = RD, view = $('.cine-view', c.el), img = $('.cine-img', c.el), live = function () { return RD === r && r.cine === c && c.gen === gen; };
+    var i = c.page;
+    $('.cine-pg', c.el).textContent = 'Page ' + (i + 1) + ' / ' + r.count;
+    r.page = i; r.spread = [i]; r.stack = []; markDirty();
+    try { var sl = $('[data-r=slider]', r.el); if (sl) { sl.value = i; } } catch (x) { /* ignore */ }
+    view.style.opacity = '0';
+    pageUrl(i).then(cineLoad).then(function (im) {
+      if (!live()) { return; }
+      pageUrl(i + 1).catch(function () { });
+      var vw = view.clientWidth, vh = view.clientHeight, iw = im.naturalWidth, ih = im.naturalHeight;
+      var st = r.settings; img.style.filter = st.night ? 'brightness(' + (1 - st.dim / 100) + ') sepia(' + (st.warm / 160).toFixed(2) + ')' : '';
+      img.src = im.src; img.style.width = iw + 'px'; img.style.height = ih + 'px';
+      var stops = cineStops(im, i === 0, !!st.rtl, vw, vh);
+      img.style.transition = 'none'; img.style.transform = cineTransform(stops[0], iw, ih, vw, vh); void img.offsetWidth;
+      view.style.opacity = '1';
+      var chain = cineWait(c, gen, 0.45);
+      stops.forEach(function (stop, n) {
+        chain = chain.then(function (ok) {
+          if (!ok || !live()) { return false; }
+          var move = n === 0 ? 0 : (stop.slow ? stop.dwell : 0.95);
+          img.style.transition = n === 0 ? 'none' : 'transform ' + (move / c.speed).toFixed(2) + 's ' + (stop.slow ? 'linear' : 'cubic-bezier(.45,0,.2,1)');
+          img.style.transform = cineTransform(stop, iw, ih, vw, vh);
+          return cineWait(c, gen, (n === 0 ? 0 : move * (stop.slow ? 1 : 0.9)) + (stop.slow ? 0.2 : stop.dwell));
+        });
+      });
+      return chain.then(function (ok) {
+        if (!ok || !live()) { return; }
+        view.style.opacity = '0';
+        return cineWait(c, gen, 0.5).then(function (ok2) {
+          if (!ok2 || !live()) { return; }
+          if (i + 1 >= r.count) { stopCinema(); showEnd(); return; }
+          c.page = i + 1; cineRun(c, ++c.gen);
+        });
+      });
+    }).catch(function () { if (live()) { if (i + 1 >= r.count) { stopCinema(); showEnd(); } else { c.page = i + 1; cineRun(c, ++c.gen); } } });
+  }
+
   // ----- bookmarks / settings / panel
   function toggleBookmark() {
     var r = RD; var here = (S.me.bookmarks || []).filter(function (b) { return b.itemId === r.norm && r.spread.indexOf(b.page) >= 0; });
@@ -692,13 +910,13 @@
       '<label><input type="checkbox" data-k="coverAlone" ' + (s.coverAlone ? 'checked' : '') + '> Show the cover on its own</label>' +
       '<h4>Night mode</h4><label><input type="checkbox" data-k="night" ' + (s.night ? 'checked' : '') + '> Dim and warm the page</label>' +
       '<label>Dim <input type="range" min="0" max="60" data-k="dim" value="' + s.dim + '"></label><label>Warmth <input type="range" min="0" max="100" data-k="warm" value="' + s.warm + '"></label>' +
-      '<h4>More</h4><div class="row"><button class="btn small" data-x="zoom">Zoom (Z)</button><button class="btn small" data-x="full">Full screen (F)</button>' +
+      '<h4>More</h4><div class="row"><button class="btn small" data-x="cine">Watch like a movie (W)</button><button class="btn small" data-x="zoom">Zoom (Z)</button><button class="btn small" data-x="full">Full screen (F)</button>' +
       (nextIssue(-1) ? '<button class="btn small" data-x="prev">Previous issue</button>' : '') + (nextIssue(1) ? '<button class="btn small" data-x="next">Next issue</button>' : '') + '</div>' +
-      '<p class="cp-sub" style="margin-bottom:0">Keys: arrows turn pages, Space next, B bookmark, D two pages, R direction, N night, S settings, H hide controls.</p>';
+      '<p class="cp-sub" style="margin-bottom:0">Keys: arrows turn pages, Space next, W watch like a movie, B bookmark, D two pages, R direction, N night, S settings, H hide controls.</p>';
     p.addEventListener('click', function (e) {
       var b = e.target.closest('[data-k]'); var x = e.target.closest('[data-x]');
       if (b && b.tagName === 'BUTTON') { var v = b.getAttribute('data-v'); setSetting(b.getAttribute('data-k'), v === 'true' ? true : v === 'false' ? false : v); refreshPanel(); }
-      if (x) { var a = x.getAttribute('data-x'); if (a === 'zoom') { toggleZoom(); } else if (a === 'full') { toggleFullscreen(); } else if (a === 'prev') { gotoIssue(-1); } else if (a === 'next') { gotoIssue(1); } }
+      if (x) { var a = x.getAttribute('data-x'); if (a === 'cine') { startCinema(); } else if (a === 'zoom') { toggleZoom(); } else if (a === 'full') { toggleFullscreen(); } else if (a === 'prev') { gotoIssue(-1); } else if (a === 'next') { gotoIssue(1); } }
     });
     p.addEventListener('input', function (e) {
       var t = e.target; if (t.getAttribute('data-k') && t.type === 'range') { setSetting(t.getAttribute('data-k'), parseInt(t.value, 10)); }

@@ -394,6 +394,42 @@ public class ComicsController : ControllerBase
         }
     }
 
+    /// <summary>Hand-picked popular series and reading orders (ComicVine ids), with library and request flags added.</summary>
+    [HttpGet("Curated")]
+    [Authorize]
+    public async Task<ActionResult> Curated()
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        var asm = typeof(Plugin).Assembly;
+        var resource = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(".curated.json", StringComparison.Ordinal));
+        if (resource is null) { return NotFound(); }
+        System.Text.Json.Nodes.JsonNode? root;
+        using (var s = asm.GetManifestResourceStream(resource)!)
+        {
+            root = await System.Text.Json.Nodes.JsonNode.ParseAsync(s, cancellationToken: HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+
+        System.Collections.Generic.HashSet<string> have;
+        try { have = await _mylar.LibraryIdsAsync(HttpContext.RequestAborted).ConfigureAwait(false); }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException) { have = new System.Collections.Generic.HashSet<string>(); }
+#pragma warning restore CA1031
+        if (root?["items"] is System.Text.Json.Nodes.JsonObject items)
+        {
+            foreach (var kv in items)
+            {
+                if (kv.Value is System.Text.Json.Nodes.JsonObject o)
+                {
+                    o["inLibrary"] = have.Contains(kv.Key);
+                    o["requested"] = _requests.FindByComic(kv.Key) is not null;
+                }
+            }
+        }
+
+        return Content(root?.ToJsonString() ?? "{}", "application/json; charset=utf-8");
+    }
+
     [HttpGet("Creator")]
     [Authorize]
     public async Task<ActionResult> Creator([FromQuery] string q)
