@@ -75,9 +75,10 @@
     }
     function renderSearch(box, q, list) {
       var head = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2>';
-      if (!list.length) { box.innerHTML = head + '<p class="cp-note">Nothing found for "' + esc(q) + '" in the comic catalogue.</p>'; return; }
-      box.innerHTML = head + '<p class="cp-note">Requests are accepted automatically and download in the background. <a href="' + appUrl('').replace('#/read/', '#/discover') + '">Discover new comics</a></p><div class="cp-row">' +
-        list.slice(0, 14).map(function (r, i) {
+      if (!list.length) { box.innerHTML = head + '<p class="cp-note">Nothing found for "' + esc(q) + '" in the comic catalogue. You can also search by writer or artist name.</p>'; return; }
+      var by = list[0] && list[0].by ? '<p class="cp-note">' + (list[0].exact ? 'Series by ' : 'Closest creator match: ') + esc(list[0].by) + ' first, then series matching "' + esc(q) + '".</p>' : '';
+      box.innerHTML = head + '<p class="cp-note">Requests are accepted automatically and download in the background. <a href="' + appUrl('').replace('#/read/', '#/discover') + '">Discover new comics</a></p>' + by + '<div class="cp-row">' +
+        list.slice(0, 24).map(function (r, i) {
           var st = r.inLibrary ? '<span class="cp-chip">In your library</span>' : r.requested ? '<span class="cp-chip">Requested</span>' : '<button type="button" class="cp-b" data-i="' + i + '">Request</button>';
           return '<div class="cp-card"><div class="cp-cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="cp-t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="cp-s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issues</div>' + st + '</div>';
         }).join('') + '</div>';
@@ -98,9 +99,17 @@
         sq.shown = q; var t = ++sq.token;
         if (sq.cache[q]) { renderSearch(box, q, sq.cache[q]); return; }
         box.innerHTML = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2><p class="cp-note">Searching the comic catalogue... this can take a few seconds.</p>';
-        api().fetch({ url: api().getUrl('ComicsPlus/Search?q=' + encodeURIComponent(q)), type: 'GET', dataType: 'json' }).then(function (list) {
-          if (t !== sq.token) { return; } sq.cache[q] = list || []; renderSearch(box, q, sq.cache[q]);
-        }, function () { if (t === sq.token) { box.innerHTML = ''; sq.shown = ''; } });
+        var get = function (path) { return api().fetch({ url: api().getUrl(path + encodeURIComponent(q)), type: 'GET', dataType: 'json' }); };
+        var titles = get('ComicsPlus/Search?q=').catch(function () { return null; });
+        var creator = c.discover ? get('ComicsPlus/Creator?q=').catch(function () { return null; }) : Promise.resolve(null);
+        Promise.all([titles, creator]).then(function (r) {
+          if (t !== sq.token) { return; }
+          var list = (r[1] && r[1].name && r[1].items ? r[1].items.slice(0, 12).map(function (x) { x.by = r[1].name; x.exact = r[1].exact; return x; }) : []);
+          var seen = {}; list.forEach(function (x) { seen[x.comicId] = 1; });
+          (r[0] || []).forEach(function (x) { if (!seen[x.comicId]) { list.push(x); } });
+          if (!r[0] && !list.length) { box.innerHTML = ''; sq.shown = ''; return; }
+          sq.cache[q] = list; renderSearch(box, q, list);
+        });
       } catch (e) { /* never break the page */ }
     }
     function onSearchClick(e) {

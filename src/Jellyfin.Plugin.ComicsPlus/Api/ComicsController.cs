@@ -394,6 +394,43 @@ public class ComicsController : ControllerBase
         }
     }
 
+    [HttpGet("Creator")]
+    [Authorize]
+    public async Task<ActionResult> Creator([FromQuery] string q)
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (!_discover.IsConfigured || string.IsNullOrWhiteSpace(q)) { return Json(new { name = (string?)null, items = Array.Empty<object>() }); }
+        try
+        {
+            var found = await _discover.CreatorAsync(q.Trim(), HttpContext.RequestAborted).ConfigureAwait(false);
+            if (found is null) { return Json(new { name = (string?)null, items = Array.Empty<object>() }); }
+            System.Collections.Generic.HashSet<string> have;
+            try { have = await _mylar.LibraryIdsAsync(HttpContext.RequestAborted).ConfigureAwait(false); }
+#pragma warning disable CA1031
+            catch (Exception ex) when (ex is not OperationCanceledException) { have = new System.Collections.Generic.HashSet<string>(); }
+#pragma warning restore CA1031
+            return Json(new
+            {
+                name = found.Name,
+                exact = found.Exact,
+                items = found.Items.Take(60).Select(i => new
+                {
+                    i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description, i.Date,
+                    inLibrary = have.Contains(i.ComicId),
+                    requested = _requests.FindByComic(i.ComicId) is not null,
+                }),
+            });
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _logger.LogWarning("Comics Plus: creator search failed: {Message}", ex.Message);
+            return Json(new { name = (string?)null, items = Array.Empty<object>() });
+        }
+    }
+
     public sealed record NewRequest(string ComicId, string? Name, string? Year, string? Publisher, string? Image);
 
     [HttpPost("Requests")]

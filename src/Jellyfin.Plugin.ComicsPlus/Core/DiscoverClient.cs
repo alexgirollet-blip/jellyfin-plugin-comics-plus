@@ -9,6 +9,9 @@ using System.Threading.Tasks;
 
 namespace Jellyfin.Plugin.ComicsPlus.Core;
 
+/// <summary>A creator and the series they are credited on.</summary>
+public sealed record CreatorResult(string Name, bool Exact, IReadOnlyList<DiscoverItem> Items);
+
 /// <summary>One series shown on the Discover tab.</summary>
 public sealed record DiscoverItem(string ComicId, string Name, string Year, string Publisher, string Image, int Issues, string Url, string Description, string Date);
 
@@ -25,6 +28,7 @@ public sealed class DiscoverClient : IDisposable
     private readonly Func<string> _key;
     private readonly Dictionary<string, (DateTime At, IReadOnlyList<DiscoverItem> Items)> _cache = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<string, (DateTime At, CreatorResult? Result)> _creators = new();
 
     public DiscoverClient(IHttpClientFactory http, Func<string> key)
     {
@@ -56,6 +60,127 @@ public sealed class DiscoverClient : IDisposable
         {
             _gate.Release();
         }
+    }
+
+
+    /// <summary>
+    /// Finds a writer or artist by name, forgiving typos ("Jonathon Hickman" finds Jonathan Hickman), and lists the series they
+    /// are credited on (newest first). Returns null when nothing looks like a close match.
+    /// </summary>
+    public async Task<CreatorResult?> CreatorAsync(string query, CancellationToken ct)
+    {
+        var q = Normalize(query);
+        if (q.Length < 4 || !IsConfigured) { return null; }
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_creators.TryGetValue(q, out var hit) && hit.At > DateTime.UtcNow - Keep) { return hit.Result; }
+            if (_creators.Count > 200) { _creators.Clear(); }
+            var result = await FindCreatorAsync(q, ct).ConfigureAwait(false);
+            _creators[q] = (DateTime.UtcNow, result);
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<CreatorResult?> FindCreatorAsync(string q, CancellationToken ct)
+    {
+        var people = new Dictionary<long, (string Name, double Score)>();
+        async Task Collect(string term)
+        {
+            var page = await CallAsync("search/?format=json&resources=person&limit=10&field_list=id,name&query=" + Uri.EscapeDataString(term), ct).ConfigureAwait(false);
+            foreach (var e in Results(page))
+            {
+                var id = Num(e, "id"); var name = Text(e, "name");
+                if (id == 0 || name.Length == 0) { continue; }
+                var score = Similarity(q, Normalize(name));
+                if (!people.TryGetValue(id, out var old) || old.Score < score) { people[id] = (name, score); }
+            }
+        }
+
+        await Collect(q).ConfigureAwait(false);
+        if (!people.Values.Any(p => p.Score >= 0.78))
+        {
+            // A misspelled first name can hide a person; look each longer word up by itself.
+            foreach (var word in q.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 4).Take(2))
+            {
+                await Collect(word).ConfigureAwait(false);
+            }
+        }
+
+        var best = people.OrderByDescending(p => p.Value.Score).FirstOrDefault();
+        if (best.Value.Score < 0.78) { return null; }
+
+        var credits = await CallAsync($"person/4040-{best.Key.ToString(CultureInfo.InvariantCulture)}/?format=json&field_list=id,name,volume_credits", ct).ConfigureAwait(false);
+        var ids = new List<long>();
+        if (credits.TryGetProperty("results", out var r) && r.ValueKind == JsonValueKind.Object && r.TryGetProperty("volume_credits", out var vc) && vc.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var v in vc.EnumerateArray()) { var vid = Num(v, "id"); if (vid != 0) { ids.Add(vid); } }
+        }
+
+        // Newest volumes have the highest ids, so keep the top 300 and look them up in three calls.
+        var items = new List<DiscoverItem>();
+        foreach (var batch in ids.OrderByDescending(i => i).Take(300).Chunk(100))
+        {
+            var page = await CallAsync("volumes/?format=json&limit=100&field_list=id,name,start_year,publisher,count_of_issues,image,deck,site_detail_url&filter=" +
+                Uri.EscapeDataString("id:" + string.Join("|", batch)), ct).ConfigureAwait(false);
+            foreach (var e in Results(page))
+            {
+                var pub = e.TryGetProperty("publisher", out var p) && p.ValueKind == JsonValueKind.Object ? Text(p, "name") : string.Empty;
+                var image = e.TryGetProperty("image", out var im) && im.ValueKind == JsonValueKind.Object ? Text(im, "medium_url") : string.Empty;
+                var issues = (int)Num(e, "count_of_issues");
+                if (issues <= 0) { continue; }
+                items.Add(new DiscoverItem(Num(e, "id").ToString(CultureInfo.InvariantCulture), Text(e, "name"), Text(e, "start_year"), pub, image, issues, Text(e, "site_detail_url"), Text(e, "deck"), string.Empty));
+            }
+        }
+
+        var sorted = items.OrderByDescending(i => i.Year, StringComparer.Ordinal).ThenByDescending(i => i.Issues).ToList();
+        return new CreatorResult(best.Value.Name, best.Value.Score >= 0.97, sorted);
+    }
+
+    /// <summary>Lowercase, letters and digits only, single spaces.</summary>
+    public static string Normalize(string s)
+    {
+        var d = s.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in d)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) { continue; }
+            sb.Append(char.IsLetterOrDigit(ch) ? char.ToLowerInvariant(ch) : ' ');
+        }
+
+        return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>1.0 = same, 0 = nothing alike (edit distance, also trying the words in any order).</summary>
+    public static double Similarity(string a, string b)
+    {
+        if (a.Length == 0 || b.Length == 0) { return 0; }
+        double Sim(string x, string y) => 1.0 - (double)Distance(x, y) / Math.Max(x.Length, y.Length);
+        var sorted = (string t) => string.Join(' ', t.Split(' ').OrderBy(w => w, StringComparer.Ordinal));
+        return Math.Max(Sim(a, b), Sim(sorted(a), sorted(b)));
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var prev = new int[b.Length + 1];
+        var cur = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) { prev[j] = j; }
+        for (var i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            }
+
+            (prev, cur) = (cur, prev);
+        }
+
+        return prev[b.Length];
     }
 
     private async Task<IReadOnlyList<DiscoverItem>> FetchAsync(string mode, CancellationToken ct)

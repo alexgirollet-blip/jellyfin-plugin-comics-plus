@@ -269,12 +269,51 @@
   }
 
   // ----- requests
+
+  // ------------------------------------------------------------------ shared search (titles and creators)
+  function resultCard(r, i, extra) {
+    var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
+    return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
+  }
+  function runSearch(q, box) {
+    box.innerHTML = '<div class="cp-sub">Searching... this can take up to 30 seconds.</div>';
+    var enc = encodeURIComponent(q), none = { name: null, items: [] };
+    var creatorP = S.cfg.discover ? api('GET', '/ComicsPlus/Creator?q=' + enc).catch(function () { return none; }) : Promise.resolve(none);
+    var titleP = api('GET', '/ComicsPlus/Search?q=' + enc).catch(function (x) { return { error: x.message }; });
+    var token = box._tok = (box._tok || 0) + 1;
+    Promise.all([titleP, creatorP]).then(function (r) {
+      if (box._tok !== token) { return; }
+      box._q = q; box._titles = Array.isArray(r[0]) ? r[0] : []; box._err = r[0] && r[0].error; box._cr = r[1] || none; box._crPub = 'All';
+      drawSearch(box);
+    });
+  }
+  function drawSearch(box) {
+    var q = box._q, cr = box._cr, flat = [], html = '';
+    var hasCr = cr && cr.name && cr.items && cr.items.length;
+    if (hasCr) {
+      var pubs = {}; cr.items.forEach(function (r) { var k = r.publisher || 'Other'; pubs[k] = (pubs[k] || 0) + 1; });
+      var names = Object.keys(pubs).sort(function (a, b) { return pubs[b] - pubs[a]; });
+      if (box._crPub !== 'All' && !pubs[box._crPub]) { box._crPub = 'All'; }
+      html += '<h2>' + (cr.exact ? 'Series by ' : 'Closest creator match: ') + esc(cr.name) + '</h2>' + (cr.exact ? '' : '<div class="cp-sub">Showing results for "' + esc(cr.name) + '" instead of "' + esc(q) + '".</div>');
+      html += '<div class="row" style="margin:8px 0 12px;flex-wrap:wrap">' + ['All'].concat(names.slice(0, 10)).map(function (p) { return '<button class="btn small' + (box._crPub === p ? ' primary' : '') + '" data-cpub="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
+      var shownCr = cr.items.filter(function (r) { return box._crPub === 'All' || (r.publisher || 'Other') === box._crPub; });
+      html += '<div class="grid">' + shownCr.map(function (r) { flat.push(r); return resultCard(r, flat.length - 1); }).join('') + '</div>';
+    }
+    var ids = {}; if (hasCr) { cr.items.forEach(function (r) { ids[r.comicId] = 1; }); }
+    var titles = box._titles.filter(function (r) { return !ids[r.comicId]; });
+    if (titles.length) {
+      html += (hasCr ? '<h2 style="margin-top:28px">Series matching "' + esc(q) + '"</h2>' : '') + '<div class="grid">' + titles.map(function (r) { flat.push(r); return resultCard(r, flat.length - 1); }).join('') + '</div>';
+    }
+    if (!hasCr && !titles.length) { html = '<div class="empty">' + (box._err ? esc(box._err) : 'Nothing found for "' + esc(q) + '". Try a series title or a writer or artist name.') + '</div>'; }
+    box._results = flat; box.innerHTML = html;
+  }
+
   function viewRequests() {
     var off = !S.cfg.requests;
     var html = '<h2>Find and request comics</h2>';
     if (off) { html += '<div class="empty">' + esc(S.cfg.requestsOff || 'Requests are not available.') + '</div>'; }
     else {
-      html += '<form id="rq-form" class="row" style="margin-bottom:6px"><input class="input" id="rq-q" style="flex:1;max-width:520px" placeholder="Search ComicVine, e.g. Amazing Spider-Man" autofocus><button class="btn primary">Search</button></form>' +
+      html += '<form id="rq-form" class="row" style="margin-bottom:6px"><input class="input" id="rq-q" style="flex:1;max-width:520px" placeholder="Search by title, writer or artist, e.g. Jonathan Hickman" autofocus><button class="btn primary">Search</button></form>' +
         '<div class="cp-sub">Requests are accepted automatically and download in the background. ' + (S.cfg.dailyLimit ? 'Up to ' + S.cfg.dailyLimit + ' per day.' : '') + '</div><div id="rq-res" style="margin-top:16px"></div>';
     }
     html += '<h2>' + (S.cfg.isAdmin ? 'Requests <label class="cp-sub" style="font-weight:400"><input type="checkbox" id="rq-all"> show everyone\'s</label>' : 'Your requests') + '</h2><div id="rq-list"><div class="cp-sub">Loading...</div></div>';
@@ -282,15 +321,7 @@
     if (!off) {
       $('#rq-form').addEventListener('submit', function (e) {
         e.preventDefault(); var q = $('#rq-q').value.trim(); if (q.length < 2) { return; }
-        var box = $('#rq-res'); box.innerHTML = '<div class="cp-sub">Searching ComicVine... this can take up to 30 seconds.</div>';
-        api('GET', '/ComicsPlus/Search?q=' + encodeURIComponent(q)).then(function (list) {
-          if (!list.length) { box.innerHTML = '<div class="empty">Nothing found for "' + esc(q) + '".</div>'; return; }
-          box.innerHTML = '<div class="grid">' + list.map(function (r, i) {
-            var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
-            return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div><div style="margin-top:8px">' + state + '</div></div></div>';
-          }).join('') + '</div>';
-          box._results = list;
-        }).catch(function (x) { box.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; });
+        runSearch(q, $('#rq-res'));
       });
     }
     var allBox = $('#rq-all'); if (allBox) { allBox.addEventListener('change', loadRequests); }
@@ -321,7 +352,13 @@
     var off = !S.cfg.requests ? S.cfg.requestsOff : !S.cfg.discover ? 'Discover is not set up yet. An admin needs to add a ComicVine API key in the Comics Plus settings.' : null;
     if (off) { shell('discover', '<h1>Discover</h1><div class="empty">' + esc(off) + '</div>'); return; }
     shell('discover', '<h1>Discover</h1><div class="cp-sub">Series with new or upcoming issues. Requests are accepted automatically.</div>' +
-      '<div class="row" id="dc-modes" style="margin:12px 0 6px"></div><div class="row" id="dc-pubs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dc-res"><div class="cp-sub">Loading...</div></div>');
+      '<form id="dc-form" class="row" style="margin:12px 0 6px"><input class="input" id="dc-q" style="flex:1;max-width:520px" placeholder="Search by title, writer or artist, e.g. Jonathan Hickman"><button class="btn primary">Search</button><button type="button" class="btn" id="dc-clear" style="display:none">Back to browsing</button></form><div class="row" id="dc-modes" style="margin:12px 0 6px"></div><div class="row" id="dc-pubs" style="margin-bottom:12px;flex-wrap:wrap"></div><div id="dc-res"><div class="cp-sub">Loading...</div></div>');
+    $('#dc-form').addEventListener('submit', function (e) {
+      e.preventDefault(); var q = $('#dc-q').value.trim(); if (q.length < 2) { return; }
+      S.dc.q = q; $('#dc-modes').style.display = 'none'; $('#dc-pubs').style.display = 'none'; $('#dc-clear').style.display = ''; runSearch(q, $('#dc-res'));
+    });
+    $('#dc-clear').addEventListener('click', function () { S.dc.q = ''; $('#dc-q').value = ''; viewDiscover(); });
+    S.dc.q = '';
     drawDiscover();
     var mode = S.dc.mode;
     if (S.dc.data[mode]) { return; }
@@ -367,6 +404,8 @@
   }
   root.addEventListener('click', function (e) {
     var go = e.target.closest('[data-go]'); var act = e.target.closest('[data-act]');
+    var cp = e.target.closest('[data-cpub]');
+    if (cp) { var cbox = cp.closest('#rq-res, #dc-res'); if (cbox) { cbox._crPub = cp.getAttribute('data-cpub'); drawSearch(cbox); } return; }
     var dm = e.target.closest('[data-dmode]'), dp = e.target.closest('[data-dpub]');
     if (dm || dp) { if (dm) { S.dc.mode = dm.getAttribute('data-dmode'); viewDiscover(); } else { S.dc.pub = dp.getAttribute('data-dpub'); drawDiscover(); } return; }
     if (act) {

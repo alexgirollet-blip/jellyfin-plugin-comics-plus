@@ -102,4 +102,16 @@ public class CoreTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void CreatorNamesTolerateTypos()
+    {
+        var q = DiscoverClient.Normalize("  Jonathon HICKMAN! ");
+        Assert.Equal("jonathon hickman", q);
+        Assert.True(DiscoverClient.Similarity(q, DiscoverClient.Normalize("Jonathan Hickman")) >= 0.9);
+        Assert.True(DiscoverClient.Similarity("hickman jonathan", "jonathan hickman") >= 0.99);
+        Assert.True(DiscoverClient.Similarity(q, DiscoverClient.Normalize("Tracy Hickman")) < 0.78);
+        Assert.True(DiscoverClient.Similarity("spider man", DiscoverClient.Normalize("Jonathan Hickman")) < 0.5);
+        Assert.Equal("jose munoz", DiscoverClient.Normalize("José Muñoz"));
+    }
 }
