@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Jellyfin.Plugin.ComicsPlus/Jellyfin.Plugin.ComicsPlus.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Jellyfin.Plugin.ComicsPlus.Tests/Jellyfin.Plugin.ComicsPlus.Tests.csproj" />
+  </Folder>
+</Solution>

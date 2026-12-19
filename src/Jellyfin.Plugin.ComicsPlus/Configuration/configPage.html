@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Comics Plus</title></head>
+<body>
+<div id="ComicsPlusConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+  <div data-role="content">
+    <div class="content-primary">
+      <h1>Comics Plus</h1>
+      <p>A better comic reader and in-Jellyfin comic requests. Open the app at <a href="../ComicsPlus/app" target="_blank">/ComicsPlus/app</a>.
+        Looks and feels like <a href="#/configurationpage?name=Jellyfin%20Enhanced">Jellyfin Enhanced</a> and works alongside it.</p>
+      <form id="cpForm">
+        <h3>Requests (Mylar3)</h3>
+        <div class="inputContainer"><label class="inputLabel" for="cpMylarUrl">Mylar3 address</label>
+          <input is="emby-input" id="cpMylarUrl" type="text" placeholder="http://192.168.68.71:8090" /></div>
+        <div class="inputContainer"><label class="inputLabel" for="cpMylarKey">Mylar3 API key</label>
+          <input is="emby-input" id="cpMylarKey" type="password" autocomplete="off" />
+          <div class="fieldDescription">Mylar3: Settings, Web Interface, API. Leave the field as it is to keep the saved key.</div></div>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpRequests" /><span>Let signed-in users request series (accepted automatically)</span></label>
+        <div class="inputContainer"><label class="inputLabel" for="cpDaily">Requests per user per day (0 = unlimited)</label>
+          <input is="emby-input" id="cpDaily" type="number" min="0" /></div>
+        <div class="inputContainer"><label class="inputLabel" for="cpMaxIssues">Most issues to download per request (0 = all)</label>
+          <input is="emby-input" id="cpMaxIssues" type="number" min="0" /></div>
+        <h3>Reader and menus</h3>
+        <div class="inputContainer"><label class="inputLabel" for="cpKomga">Komga address (optional link)</label>
+          <input is="emby-input" id="cpKomga" type="text" placeholder="https://comics.girolletserver.com" /></div>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpSidebar" /><span>"Comics" page in the sidebar (needs the Plugin Pages plugin)</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpReadBtn" /><span>"Read with Comics Plus" button on comic pages (needs File Transformation)</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpReplace" /><span>Open Comics Plus when Play is pressed on a comic</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpEnhanced" /><span>Show a Jellyfin Enhanced link in the app</span></label>
+        <br />
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+      </form>
+      <h3>Status</h3>
+      <pre id="cpStatus" style="white-space:pre-wrap">Checking...</pre>
+      <p>Emergency off switch: create an empty file named <code>DISABLE</code> in <code>/config/data/data/comicsplus/</code> inside the Jellyfin container.
+        Nothing is injected into the web client and the sidebar entry is removed after a restart.</p>
+    </div>
+  </div>
+  <script type="text/javascript">
+    (function () {
+      var page = document.querySelector('#ComicsPlusConfigPage');
+      var PLUGIN = '4b71450f-79bf-4347-970b-bcffc133e03b';
+      var KEEP = '__keep__';
+      function $(id) { return page.querySelector('#' + id); }
+      function status() {
+        ApiClient.fetch({ url: ApiClient.getUrl('ComicsPlus/Admin/Status'), type: 'GET', dataType: 'json' }).then(function (s) {
+          $('cpStatus').textContent = 'Version: ' + s.version + '\nMylar3: ' + s.mylar +
+            '\nWeb client: ' + s.injection.message + '\nSidebar: ' + (s.sidebar ? s.sidebar.message : '') +
+            (s.killSwitch ? '\nKILL SWITCH ACTIVE (' + s.killSwitchFile + ')' : '');
+        }, function () { $('cpStatus').textContent = 'Could not read status.'; });
+      }
+      page.addEventListener('pageshow', function () {
+        Dashboard.showLoadingMsg();
+        ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
+          $('cpMylarUrl').value = c.MylarUrl || '';
+          $('cpMylarKey').value = c.MylarApiKey ? KEEP : '';
+          $('cpRequests').checked = !!c.EnableRequests;
+          $('cpDaily').value = c.MaxRequestsPerUserPerDay;
+          $('cpMaxIssues').value = c.MaxIssuesPerRequest;
+          $('cpKomga').value = c.KomgaUrl || '';
+          $('cpSidebar').checked = !!c.EnableSidebarPage;
+          $('cpReadBtn').checked = !!c.EnableReadButton;
+          $('cpReplace').checked = !!c.ReplaceDefaultReader;
+          $('cpEnhanced').checked = !!c.ShowEnhancedLink;
+          Dashboard.hideLoadingMsg();
+          status();
+        });
+      });
+      page.querySelector('#cpForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        Dashboard.showLoadingMsg();
+        ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
+          c.MylarUrl = $('cpMylarUrl').value;
+          if ($('cpMylarKey').value !== KEEP) { c.MylarApiKey = $('cpMylarKey').value; }
+          c.EnableRequests = $('cpRequests').checked;
+          c.MaxRequestsPerUserPerDay = parseInt($('cpDaily').value || '0', 10);
+          c.MaxIssuesPerRequest = parseInt($('cpMaxIssues').value || '0', 10);
+          c.KomgaUrl = $('cpKomga').value;
+          c.EnableSidebarPage = $('cpSidebar').checked;
+          c.EnableReadButton = $('cpReadBtn').checked;
+          c.ReplaceDefaultReader = $('cpReplace').checked;
+          c.ShowEnhancedLink = $('cpEnhanced').checked;
+          ApiClient.updatePluginConfiguration(PLUGIN, c).then(function (r) {
+            Dashboard.processPluginConfigurationUpdateResult(r);
+            setTimeout(status, 800);
+          });
+        });
+        return false;
+      });
+    })();
+  </script>
+</div>
+</body>
+</html>

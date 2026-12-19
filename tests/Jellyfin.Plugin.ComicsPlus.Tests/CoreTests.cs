@@ -1,0 +1,105 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using Jellyfin.Plugin.ComicsPlus.Core;
+using Jellyfin.Plugin.ComicsPlus.Web;
+using Xunit;
+
+namespace Jellyfin.Plugin.ComicsPlus.Tests;
+
+public class CoreTests
+{
+    [Fact]
+    public void NaturalOrderPutsPage2BeforePage10()
+    {
+        var sorted = new[] { "p10.jpg", "p2.jpg", "p1.jpg", "P03.jpg" }.OrderBy(x => x, NaturalComparer.Instance).ToArray();
+        Assert.Equal(new[] { "p1.jpg", "p2.jpg", "P03.jpg", "p10.jpg" }, sorted);
+    }
+
+    [Fact]
+    public void PageListKeepsImagesOnly()
+    {
+        var pages = ComicArchive.BuildPageList(new[] { "__MACOSX/._1.jpg", "b/", "10.png", "2.jpg", "ComicInfo.xml", ".hidden.jpg", "Thumbs.db" });
+        Assert.Equal(new[] { "2.jpg", "10.png" }, pages.Select(p => p.EntryName).ToArray());
+        Assert.Equal("image/png", pages[1].ContentType);
+    }
+
+    [Fact]
+    public void ReadsPagesFromACbz()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cp-" + Guid.NewGuid().ToString("N") + ".cbz");
+        try
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+            {
+                foreach (var n in new[] { "2.jpg", "10.jpg", "1.jpg" })
+                {
+                    using var w = zip.CreateEntry(n).Open();
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("img" + n));
+                }
+            }
+
+            var pages = ComicArchive.GetPages(path);
+            Assert.Equal(new[] { "1.jpg", "2.jpg", "10.jpg" }, pages.Select(p => p.EntryName).ToArray());
+            using var ms = new MemoryStream();
+            ComicArchive.WritePage(path, pages[2], ms);
+            Assert.Equal("img10.jpg", System.Text.Encoding.ASCII.GetString(ms.ToArray()));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ProgressFinishesOnLastPageAndCountsOnce()
+    {
+        var d = new UserData();
+        var t = new DateTime(2027, 1, 5, 10, 0, 0, DateTimeKind.Utc);
+        UserDataStore.RecordProgress(d, "a", 3, 10, 20, t);
+        Assert.False(d.Progress["a"].Finished);
+        UserDataStore.RecordProgress(d, "a", 9, 10, 30, t);
+        Assert.True(d.Progress["a"].Finished);
+        UserDataStore.RecordProgress(d, "a", 9, 10, 5, t);
+        Assert.Equal(1, d.Stats.BooksFinished);
+        Assert.Equal(55, d.Stats.Seconds);
+    }
+
+    [Fact]
+    public void StreakCountsConsecutiveDays()
+    {
+        var s = new ReadingStats { Days = { "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-01" } };
+        Assert.Equal(3, UserDataStore.Streak(s, new DateTime(2027, 1, 5, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(3, UserDataStore.Streak(s, new DateTime(2027, 1, 6, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(0, UserDataStore.Streak(s, new DateTime(2027, 1, 9, 12, 0, 0, DateTimeKind.Utc)));
+    }
+
+    [Fact]
+    public void InjectionNeverShrinksOrDuplicates()
+    {
+        var tag = WebInjectionService.BuildTag(string.Empty, "1");
+        Assert.Null(WebInjectionService.SelfTest(tag));
+        var html = "<html><body>x</body></html>";
+        var once = WebInjectionService.SafeInsert(html, tag);
+        Assert.Same(once, WebInjectionService.SafeInsert(once, tag));
+        Assert.Equal("<html>no end", WebInjectionService.SafeInsert("<html>no end", tag));
+    }
+
+    [Fact]
+    public void KillSwitchFollowsTheFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cp-ks-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.False(KillSwitch.IsActiveIn(dir));
+            File.WriteAllText(Path.Combine(dir, "DISABLE"), string.Empty);
+            Assert.True(KillSwitch.IsActiveIn(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}

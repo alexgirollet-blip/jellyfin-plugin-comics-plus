@@ -1,0 +1,41 @@
+# Comics Plus for Jellyfin
+
+A better comic reader and in-Jellyfin comic requests, for Jellyfin 12.2+.
+
+- **Reader:** two-page spreads (wide pages and the cover stay on their own), right-to-left manga mode, single page or continuous scroll, fit modes, zoom, full screen, night mode (dim and warm), keyboard, swipe and tap zones.
+- **Saved page:** your position follows you between devices and is kept per user. Finished issues are marked as played in Jellyfin.
+- **Library:** continue reading, new issues, series pages, bookmarks and reading stats (pages, time, finished issues, streak).
+- **Find and request:** search ComicVine from inside Jellyfin and request a series. It is added to [Mylar3](https://github.com/mylar3/mylar3) automatically (no approval step) and the app shows download progress. A per-user daily limit protects the server.
+- **TV remote:** works with a D-pad. Left and right turn pages, OK is next, Up shows controls, Down opens settings, Back closes.
+- **Formats:** CBZ, CBR, CB7 and CBT.
+- Works alongside [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) (it has a shortcut in the app) and [Komga](https://komga.org) (optional link).
+
+## Install
+
+1. In Jellyfin: **Dashboard, Plugins, Repositories, +** and add
+
+   ```
+   https://raw.githubusercontent.com/alexgirollet-blip/jellyfin-plugin-comics-plus/main/manifest.json
+   ```
+
+2. **Catalog**, find **Comics Plus**, install it, then restart Jellyfin.
+3. **Dashboard, Plugins, Comics Plus**: enter your Mylar3 address and API key (only needed for requests).
+
+Optional plugins that make it nicer: **Plugin Pages** (adds a "Comics" entry to the sidebar) and **File Transformation** (adds a "Read with Comics Plus" button on comic pages and sends Play to the new reader). Without them, open the app at `/ComicsPlus/app`.
+
+## Safety
+
+Comics Plus never writes another plugin's settings and never edits Jellyfin's files. The only change to the web client is one script tag, added through File Transformation by a callback that returns the page unchanged if anything looks wrong, with a self-test before it registers. An earlier plugin of mine blanked the home screen; this one is built so it cannot.
+
+**Kill switch:** create an empty file named `DISABLE` in the plugin's data folder (`/config/data/data/comicsplus/` inside the linuxserver container) and restart Jellyfin. Nothing is injected, the sidebar entry is removed and the client script does nothing.
+
+Plugin data (reading progress, bookmarks, requests) lives in `<data>/comicsplus`, outside the plugin folder, so updates and reinstalls keep it.
+
+## Build
+
+```
+dotnet build -c Release
+dotnet test -c Release
+```
+
+Releases are built by GitHub Actions when a tag like `v0.1.0.0` is pushed, which also updates `manifest.json`.
