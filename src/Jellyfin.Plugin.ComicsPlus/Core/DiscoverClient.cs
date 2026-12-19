@@ -22,7 +22,7 @@ public sealed record DiscoverItem(string ComicId, string Name, string Year, stri
 public sealed class DiscoverClient : IDisposable
 {
     private const string Base = "https://comicvine.gamespot.com/api/";
-    private static readonly TimeSpan Keep = TimeSpan.FromHours(1);
+    private static readonly TimeSpan Keep = TimeSpan.FromHours(6);
 
     private readonly IHttpClientFactory _http;
     private readonly Func<string> _key;

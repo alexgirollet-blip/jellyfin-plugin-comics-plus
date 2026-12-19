@@ -338,7 +338,7 @@ public class ComicsController : ControllerBase
         try
         {
             var key = q.Trim().ToLowerInvariant();
-            if (!SearchCache.TryGetValue(key, out var hit) || hit.At < DateTime.UtcNow.AddMinutes(-10))
+            if (!SearchCache.TryGetValue(key, out var hit) || hit.At < DateTime.UtcNow.AddMinutes(-60))
             {
                 var fresh = await _mylar.SearchAsync(q.Trim(), HttpContext.RequestAborted).ConfigureAwait(false);
                 hit = (DateTime.UtcNow, fresh);

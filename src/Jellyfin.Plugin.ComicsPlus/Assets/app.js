@@ -55,9 +55,35 @@
     if (extra) { for (var k in extra) { h[k] = extra[k]; } }
     return h;
   }
+  // Remembers answers (search, creator, discover lists) in this browser so pages open instantly.
+  // An old answer is shown at once and refreshed quietly in the background when it is past its time.
+  function cacheKey(path) { return 'cp-c:' + (S.auth ? S.auth.userId : '') + ':' + path; }
+  function clearCache() { try { Object.keys(localStorage).filter(function (k) { return k.indexOf('cp-c:') === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ } }
+  function cachedApi(path, ttl, onFresh) {
+    var key = cacheKey(path), hit = null;
+    try { hit = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { hit = null; }
+    function load() {
+      return api('GET', path).then(function (d) {
+        try {
+          var keys = Object.keys(localStorage).filter(function (k) { return k.indexOf('cp-c:') === 0; });
+          if (keys.length > 60) { keys.slice(0, keys.length - 40).forEach(function (k) { localStorage.removeItem(k); }); }
+          localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: d }));
+        } catch (e) { /* storage full: carry on without it */ }
+        return d;
+      });
+    }
+    if (hit && hit.d !== undefined) {
+      if (Date.now() - hit.t > ttl) {
+        load().then(function (d) { if (onFresh && JSON.stringify(d) !== JSON.stringify(hit.d)) { onFresh(d); } }).catch(function () { /* keep showing the old answer */ });
+      }
+      return Promise.resolve(hit.d);
+    }
+    return load();
+  }
   function api(method, path, body, keepalive) {
     var opts = { method: method, headers: hdr(body ? { 'Content-Type': 'application/json' } : null), keepalive: !!keepalive };
     if (body) { opts.body = JSON.stringify(body); }
+    if (method === 'POST' && path.indexOf('/ComicsPlus/Requests') === 0) { clearCache(); }
     return fetch(PREFIX + path, opts).then(function (r) {
       if (r.status === 401) { signedOut(); throw new Error('Signed out'); }
       return r.text().then(function (t) {
@@ -278,9 +304,10 @@
   function runSearch(q, box) {
     box.innerHTML = '<div class="cp-sub">Searching... this can take up to 30 seconds.</div>';
     var enc = encodeURIComponent(q), none = { name: null, items: [] };
-    var creatorP = S.cfg.discover ? api('GET', '/ComicsPlus/Creator?q=' + enc).catch(function () { return none; }) : Promise.resolve(none);
-    var titleP = api('GET', '/ComicsPlus/Search?q=' + enc).catch(function (x) { return { error: x.message }; });
     var token = box._tok = (box._tok || 0) + 1;
+    var SEARCH_TTL = 30 * 60 * 1000;
+    var creatorP = S.cfg.discover ? cachedApi('/ComicsPlus/Creator?q=' + enc, SEARCH_TTL, function (d) { if (box._tok === token && d) { box._cr = d; drawSearch(box); } }).catch(function () { return none; }) : Promise.resolve(none);
+    var titleP = cachedApi('/ComicsPlus/Search?q=' + enc, SEARCH_TTL, function (d) { if (box._tok === token && Array.isArray(d)) { box._titles = d; drawSearch(box); } }).catch(function (x) { return { error: x.message }; });
     Promise.all([titleP, creatorP]).then(function (r) {
       if (box._tok !== token) { return; }
       box._q = q; box._titles = Array.isArray(r[0]) ? r[0] : []; box._err = r[0] && r[0].error; box._cr = r[1] || none; box._crPub = 'All';
@@ -363,7 +390,8 @@
     var mode = S.dc.mode, live = mode === 'new' || mode === 'upcoming';
     if (live ? S.dc.data[mode] : S.dc.cur) { return; }
     var path = live ? '/ComicsPlus/Discover?mode=' + mode : '/ComicsPlus/Curated';
-    api('GET', path).then(function (d) { if (live) { S.dc.data[mode] = d; } else { S.dc.cur = d; } if (location.hash.indexOf('#/discover') === 0) { drawDiscover(); } })
+    function put(d) { if (live) { S.dc.data[mode] = d; } else { S.dc.cur = d; } if (location.hash.indexOf('#/discover') === 0 && !S.dc.q) { drawDiscover(); } }
+    cachedApi(path, live ? 3 * 3600 * 1000 : 20 * 60 * 1000, put).then(put)
       .catch(function (x) { var b = $('#dc-res'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
   function curatedList(mode) {

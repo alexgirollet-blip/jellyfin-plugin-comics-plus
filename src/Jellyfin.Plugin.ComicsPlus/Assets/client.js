@@ -99,7 +99,15 @@
         sq.shown = q; var t = ++sq.token;
         if (sq.cache[q]) { renderSearch(box, q, sq.cache[q]); return; }
         box.innerHTML = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2><p class="cp-note">Searching the comic catalogue... this can take a few seconds.</p>';
-        var get = function (path) { return api().fetch({ url: api().getUrl(path + encodeURIComponent(q)), type: 'GET', dataType: 'json' }); };
+        var get = function (path) {
+          var key = 'cp-c:jf:' + path + q, hit = null;
+          try { hit = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { hit = null; }
+          if (hit && Date.now() - hit.t < 30 * 60 * 1000) { return Promise.resolve(hit.d); }
+          return api().fetch({ url: api().getUrl(path + encodeURIComponent(q)), type: 'GET', dataType: 'json' }).then(function (d) {
+            try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: d })); } catch (e) { /* ignore */ }
+            return d;
+          });
+        };
         var titles = get('ComicsPlus/Search?q=').catch(function () { return null; });
         var creator = c.discover ? get('ComicsPlus/Creator?q=').catch(function () { return null; }) : Promise.resolve(null);
         Promise.all([titles, creator]).then(function (r) {
@@ -118,6 +126,7 @@
         var box = e.currentTarget, r = box._list && box._list[parseInt(b.getAttribute('data-i'), 10)]; if (!r) { return; }
         b.disabled = true; b.textContent = 'Requesting...';
         api().fetch({ url: api().getUrl('ComicsPlus/Requests'), type: 'POST', data: JSON.stringify({ comicId: r.comicId, name: r.name, year: r.year, publisher: r.publisher, image: r.image }), contentType: 'application/json', dataType: 'json' }).then(function () {
+          try { Object.keys(localStorage).filter(function (k) { return k.indexOf('cp-c:') === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ }
           r.requested = true; b.outerHTML = '<span class="cp-chip">Requested, downloading soon</span>';
         }, function (resp) {
           b.disabled = false; b.textContent = 'Request';
