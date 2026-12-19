@@ -52,14 +52,81 @@
       } catch (x) { /* never break the page */ }
     }, true);
 
+
+    // ---- "Comics you can request" row on Jellyfin's own search page ----------------------------------
+    var sq = { shown: '', token: 0, cache: {}, timer: null, css: false };
+    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function searchQuery() {
+      if (!/#\/search/.test(location.hash)) { return ''; }
+      var m = /[?&]query=([^&]*)/.exec(location.hash);
+      try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() : ''; } catch (e) { return ''; }
+    }
+    function searchCss() {
+      if (sq.css) { return; } sq.css = true;
+      var st = document.createElement('style');
+      st.textContent = '.comicsplus-search{padding:0 3.3% 2em;margin-top:1.2em}.comicsplus-search h2{margin:0 0 .6em;display:flex;align-items:center;gap:.5em}' +
+        '.comicsplus-search .cp-note{opacity:.7;font-size:.9em;margin:0 0 .8em}.comicsplus-search .cp-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px}' +
+        '.comicsplus-search .cp-card{flex:0 0 150px;width:150px}.comicsplus-search .cp-cover{width:150px;height:225px;border-radius:6px;background:#222 center/cover no-repeat}' +
+        '.comicsplus-search .cp-t{margin-top:6px;font-size:.95em;line-height:1.25;max-height:2.5em;overflow:hidden}.comicsplus-search .cp-s{opacity:.65;font-size:.8em;margin:2px 0 6px}' +
+        '.comicsplus-search .cp-b{font:inherit;padding:.45em .9em;border-radius:4px;border:0;cursor:pointer;background:var(--theme-primary-color,#00a4dc);color:#fff}' +
+        '.comicsplus-search .cp-b[disabled]{opacity:.6;cursor:default}.comicsplus-search .cp-chip{display:inline-block;padding:.3em .7em;border-radius:4px;background:rgba(255,255,255,.14);font-size:.85em}' +
+        '.comicsplus-search a{color:inherit}';
+      document.head.appendChild(st);
+    }
+    function renderSearch(box, q, list) {
+      var head = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2>';
+      if (!list.length) { box.innerHTML = head + '<p class="cp-note">Nothing found for "' + esc(q) + '" in the comic catalogue.</p>'; return; }
+      box.innerHTML = head + '<p class="cp-note">Requests are accepted automatically and download in the background. <a href="' + appUrl('').replace('#/read/', '#/requests') + '">Open Comics Plus</a></p><div class="cp-row">' +
+        list.slice(0, 14).map(function (r, i) {
+          var st = r.inLibrary ? '<span class="cp-chip">In your library</span>' : r.requested ? '<span class="cp-chip">Requested</span>' : '<button type="button" class="cp-b" data-i="' + i + '">Request</button>';
+          return '<div class="cp-card"><div class="cp-cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="cp-t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="cp-s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issues</div>' + st + '</div>';
+        }).join('') + '</div>';
+      box._list = list;
+    }
+    function updateSearch() {
+      try {
+        var c = window.__comicsPlusCfg; if (!c || !c.searchRequests || !api()) { return; }
+        var q = searchQuery(), host = document.querySelector('#searchPage:not(.hide)');
+        var box = host && host.querySelector('.comicsplus-search');
+        if (!host || q.length < 3) { if (box) { box.remove(); } sq.shown = ''; sq.token++; return; }
+        searchCss();
+        if (!box) {
+          box = document.createElement('div'); box.className = 'comicsplus-search';
+          box.addEventListener('click', onSearchClick); host.appendChild(box); sq.shown = '';
+        }
+        if (sq.shown === q) { return; }
+        sq.shown = q; var t = ++sq.token;
+        if (sq.cache[q]) { renderSearch(box, q, sq.cache[q]); return; }
+        box.innerHTML = '<h2><span class="material-icons auto_stories" aria-hidden="true"></span>Comics you can request</h2><p class="cp-note">Searching the comic catalogue... this can take a few seconds.</p>';
+        api().fetch({ url: api().getUrl('ComicsPlus/Search?q=' + encodeURIComponent(q)), type: 'GET', dataType: 'json' }).then(function (list) {
+          if (t !== sq.token) { return; } sq.cache[q] = list || []; renderSearch(box, q, sq.cache[q]);
+        }, function () { if (t === sq.token) { box.innerHTML = ''; sq.shown = ''; } });
+      } catch (e) { /* never break the page */ }
+    }
+    function onSearchClick(e) {
+      try {
+        var b = e.target.closest && e.target.closest('.cp-b'); if (!b) { return; }
+        var box = e.currentTarget, r = box._list && box._list[parseInt(b.getAttribute('data-i'), 10)]; if (!r) { return; }
+        b.disabled = true; b.textContent = 'Requesting...';
+        api().fetch({ url: api().getUrl('ComicsPlus/Requests'), type: 'POST', data: JSON.stringify({ comicId: r.comicId, name: r.name, year: r.year, publisher: r.publisher, image: r.image }), contentType: 'application/json', dataType: 'json' }).then(function () {
+          r.requested = true; b.outerHTML = '<span class="cp-chip">Requested, downloading soon</span>';
+        }, function (resp) {
+          b.disabled = false; b.textContent = 'Request';
+          var show = function (m) { if (window.Dashboard && Dashboard.alert) { Dashboard.alert({ title: 'Comics Plus', message: m }); } else { alert(m); } };
+          if (resp && resp.json) { resp.json().then(function (j) { show((j && j.error) || 'The request failed.'); }, function () { show('The request failed.'); }); } else { show('The request failed.'); }
+        });
+      } catch (x) { /* never break the page */ }
+    }
+    function scheduleSearch() { clearTimeout(sq.timer); sq.timer = setTimeout(updateSearch, 900); }
+
     var timer = null;
     function schedule() { clearTimeout(timer); timer = setTimeout(addButton, 250); }
-    window.addEventListener('hashchange', schedule);
-    new MutationObserver(function () { if (itemId()) { schedule(); } }).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('hashchange', function () { schedule(); scheduleSearch(); });
+    new MutationObserver(function () { if (itemId()) { schedule(); } else if (/#\/search/.test(location.hash)) { scheduleSearch(); } }).observe(document.body, { childList: true, subtree: true });
     var wait = setInterval(function () {
       if (api() && api().getCurrentUserId && api().getCurrentUserId()) {
         clearInterval(wait);
-        config().then(function (c) { window.__comicsPlusCfg = c; if (c && !c.killSwitch) { schedule(); } });
+        config().then(function (c) { window.__comicsPlusCfg = c; if (c && !c.killSwitch) { schedule(); scheduleSearch(); } });
       }
     }, 1500);
     setTimeout(function () { clearInterval(wait); }, 120000);

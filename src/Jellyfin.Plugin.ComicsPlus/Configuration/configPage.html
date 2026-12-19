@@ -26,6 +26,7 @@
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpSidebar" /><span>"Comics" page in the sidebar (needs the Plugin Pages plugin)</span></label>
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpReadBtn" /><span>"Read with Comics Plus" button on comic pages (needs File Transformation)</span></label>
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpReplace" /><span>Open Comics Plus when Play is pressed on a comic</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpSearch" /><span>Show comics you can request on Jellyfin's search page</span></label>
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cpEnhanced" /><span>Show a Jellyfin Enhanced link in the app</span></label>
         <br />
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
@@ -61,6 +62,7 @@
           $('cpSidebar').checked = !!c.EnableSidebarPage;
           $('cpReadBtn').checked = !!c.EnableReadButton;
           $('cpReplace').checked = !!c.ReplaceDefaultReader;
+          $('cpSearch').checked = c.EnableSearchRequests !== false;
           $('cpEnhanced').checked = !!c.ShowEnhancedLink;
           Dashboard.hideLoadingMsg();
           status();
@@ -79,6 +81,7 @@
           c.EnableSidebarPage = $('cpSidebar').checked;
           c.EnableReadButton = $('cpReadBtn').checked;
           c.ReplaceDefaultReader = $('cpReplace').checked;
+          c.EnableSearchRequests = $('cpSearch').checked;
           c.ShowEnhancedLink = $('cpEnhanced').checked;
           ApiClient.updatePluginConfiguration(PLUGIN, c).then(function (r) {
             Dashboard.processPluginConfigurationUpdateResult(r);

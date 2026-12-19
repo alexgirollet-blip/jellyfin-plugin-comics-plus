@@ -35,6 +35,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Open Comics Plus when Play is pressed on a comic, instead of Jellyfin's basic reader.</summary>
     public bool ReplaceDefaultReader { get; set; } = true;
 
+    /// <summary>Show a "Comics you can request" row on Jellyfin's own search page, through File Transformation (if installed).</summary>
+    public bool EnableSearchRequests { get; set; } = true;
+
     /// <summary>Normalises values; returns true if anything changed.</summary>
     public bool Normalize()
     {

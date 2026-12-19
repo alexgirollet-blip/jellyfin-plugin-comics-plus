@@ -5,7 +5,7 @@ A better comic reader and in-Jellyfin comic requests, for Jellyfin 12.2+.
 - **Reader:** two-page spreads (wide pages and the cover stay on their own), right-to-left manga mode, single page or continuous scroll, fit modes, zoom, full screen, night mode (dim and warm), keyboard, swipe and tap zones.
 - **Saved page:** your position follows you between devices and is kept per user. Finished issues are marked as played in Jellyfin.
 - **Library:** continue reading, new issues, series pages, bookmarks and reading stats (pages, time, finished issues, streak).
-- **Find and request:** search ComicVine from inside Jellyfin and request a series. It is added to [Mylar3](https://github.com/mylar3/mylar3) automatically (no approval step) and the app shows download progress. A per-user daily limit protects the server.
+- **Find and request:** search ComicVine from inside Jellyfin and request a series. It is added to [Mylar3](https://github.com/mylar3/mylar3) automatically (no approval step) and the app shows download progress. A per-user daily limit protects the server. Matching comics also appear as a "Comics you can request" row on Jellyfin's own search page (needs File Transformation; can be turned off in the plugin settings).
 - **TV remote:** works with a D-pad. Left and right turn pages, OK is next, Up shows controls, Down opens settings, Back closes.
 - **Formats:** CBZ, CBR, CB7 and CBT.
 - Works alongside [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) (it has a shortcut in the app) and [Komga](https://komga.org) (optional link).

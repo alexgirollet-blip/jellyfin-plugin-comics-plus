@@ -128,6 +128,7 @@ public class ComicsController : ControllerBase
             dailyLimit = c.MaxRequestsPerUserPerDay,
             killSwitch = KillSwitch.IsActive,
             replaceReader = c.ReplaceDefaultReader && !KillSwitch.IsActive,
+            searchRequests = c.EnableSearchRequests && c.EnableRequests && _mylar.IsConfigured && !KillSwitch.IsActive,
         });
     }
 
@@ -320,6 +321,9 @@ public class ComicsController : ControllerBase
 
     // ------------------------------------------------------------------ requests
 
+    // Searches go to ComicVine through Mylar3, which rate-limits; remember answers for a few minutes.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, System.Collections.Generic.IReadOnlyList<Jellyfin.Plugin.ComicsPlus.Core.SearchResult> Results)> SearchCache = new();
+
     [HttpGet("Search")]
     [Authorize]
     public async Task<ActionResult> Search([FromQuery] string q)
@@ -329,7 +333,16 @@ public class ComicsController : ControllerBase
         if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2) { return Json(Array.Empty<object>()); }
         try
         {
-            var results = await _mylar.SearchAsync(q.Trim(), HttpContext.RequestAborted).ConfigureAwait(false);
+            var key = q.Trim().ToLowerInvariant();
+            if (!SearchCache.TryGetValue(key, out var hit) || hit.At < DateTime.UtcNow.AddMinutes(-10))
+            {
+                var fresh = await _mylar.SearchAsync(q.Trim(), HttpContext.RequestAborted).ConfigureAwait(false);
+                hit = (DateTime.UtcNow, fresh);
+                if (SearchCache.Count > 200) { SearchCache.Clear(); }
+                SearchCache[key] = hit;
+            }
+
+            var results = hit.Results;
             return Json(results.Take(40).Select(r => new
             {
                 r.ComicId, r.Name, r.Year, r.Publisher, r.Image, r.Issues, r.Url, r.Description,

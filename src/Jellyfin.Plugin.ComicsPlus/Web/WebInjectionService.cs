@@ -107,7 +107,7 @@ public sealed class WebInjectionService
                 return original;
             }
 
-            if (KillSwitch.IsActive || !(Plugin.Instance?.Configuration is { } c && (c.EnableReadButton || c.ReplaceDefaultReader)))
+            if (KillSwitch.IsActive || !(Plugin.Instance?.Configuration is { } c && (c.EnableReadButton || c.ReplaceDefaultReader || c.EnableSearchRequests)))
             {
                 return original;
             }
@@ -255,10 +255,10 @@ public sealed class WebInjectionService
             return;
         }
 
-        if (cfg is null || !(cfg.EnableReadButton || cfg.ReplaceDefaultReader))
+        if (cfg is null || !(cfg.EnableReadButton || cfg.ReplaceDefaultReader || cfg.EnableSearchRequests))
         {
             Unregister();
-            Status = new InjectionStatus(InjectionMode.NotNeeded, "Not needed: the Read button and the reader replacement are both off, so nothing is injected into the web client.", false, leftover);
+            Status = new InjectionStatus(InjectionMode.NotNeeded, "Not needed: the Read button, the reader replacement and the search row are all off, so nothing is injected into the web client.", false, leftover);
             return;
         }
 
