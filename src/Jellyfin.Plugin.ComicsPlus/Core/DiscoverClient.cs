@@ -13,7 +13,7 @@ namespace Jellyfin.Plugin.ComicsPlus.Core;
 public sealed record CreatorResult(string Name, bool Exact, IReadOnlyList<DiscoverItem> Items);
 
 /// <summary>One series shown on the Discover tab.</summary>
-public sealed record DiscoverItem(string ComicId, string Name, string Year, string Publisher, string Image, int Issues, string Url, string Description, string Date);
+public sealed record DiscoverItem(string ComicId, string Name, string Year, string Publisher, string Image, int Issues, string Url, string Description, string Date, bool? Available = null);
 
 /// <summary>
 /// Finds series with new or upcoming issues from ComicVine (the same catalogue Mylar3 uses). Read-only.
@@ -336,10 +336,67 @@ public sealed class DiscoverClient : IDisposable
             var image = c.E.TryGetProperty("image", out var im) && im.ValueKind == JsonValueKind.Object ? Text(im, "medium_url") : string.Empty;
             var n = Math.Max(c.Issues, total);
             var desc = n + (n == 1 ? " book" : " books") + " in this collected edition" + (Text(c.E, "deck").Length > 0 ? ". " + Text(c.E, "deck") : string.Empty);
-            found.Add(new DiscoverItem(c.Id.ToString(CultureInfo.InvariantCulture), c.Name, Text(c.E, "start_year"), c.Pub, image, n, Text(c.E, "site_detail_url"), desc, string.Empty));
+            var avail = await OnGetComicsAsync(c.Name, ct).ConfigureAwait(false);
+            found.Add(new DiscoverItem(c.Id.ToString(CultureInfo.InvariantCulture), c.Name, Text(c.E, "start_year"), c.Pub, image, n, Text(c.E, "site_detail_url"), desc, string.Empty, avail));
         }
 
-        return found.OrderByDescending(f => f.Issues).ToList();
+        return found.OrderByDescending(f => f.Available == true).ThenByDescending(f => f.Issues).ToList();
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex GcTitle = new(
+        "<h1 class=\"post-title\"><a href=\"[^\"]+\">([^<]+)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private readonly Dictionary<string, (DateTime At, bool? Found)> _getcomics = new();
+
+    /// <summary>
+    /// Mylar3 downloads from GetComics. Checks whether a title is listed there (true), is not (false), or the site could not be asked (null).
+    /// </summary>
+    public async Task<bool?> OnGetComicsAsync(string name, CancellationToken ct)
+    {
+        var want = Normalize(name);
+        if (want.Length < 3) { return null; }
+        lock (_getcomics)
+        {
+            if (_getcomics.TryGetValue(want, out var hit) && hit.At > DateTime.UtcNow - TimeSpan.FromHours(12)) { return hit.Found; }
+        }
+
+        bool? found;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            var client = _http.CreateClient("ComicsPlus");
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://getcomics.org/?s=" + Uri.EscapeDataString(name));
+            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; ComicsPlus-Jellyfin/1.0)");
+            using var resp = await client.SendAsync(req, cts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) { return null; }
+            var body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            found = false;
+            foreach (System.Text.RegularExpressions.Match m in GcTitle.Matches(body))
+            {
+                var title = Normalize(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value));
+                if (!title.StartsWith(want, StringComparison.Ordinal)) { continue; }
+                var rest = title[want.Length..].Trim();
+                if (rest.Length == 0) { found = true; break; }
+                var first = rest.Split(' ', 2)[0];
+                if (first is "vol" or "volume" or "tpb" or "hc" or "book" or "omnibus" or "compendium" || char.IsDigit(first[0])) { found = true; break; }
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+
+        lock (_getcomics)
+        {
+            if (_getcomics.Count > 300) { _getcomics.Clear(); }
+            _getcomics[want] = (DateTime.UtcNow, found);
+        }
+
+        return found;
     }
 
     private async Task<JsonElement> CallAsync(string path, CancellationToken ct)

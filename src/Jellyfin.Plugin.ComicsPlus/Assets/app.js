@@ -317,7 +317,8 @@
 
   // ------------------------------------------------------------------ shared search (titles and creators)
   function resultCard(r, i, extra) {
-    var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
+    var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">' + (r.available === false ? 'Request anyway' : 'Request') + '</button>';
+    if (r.collection && r.available !== undefined && r.available !== null) { extra = (extra || '') + '<div class="s" style="margin-top:4px;' + (r.available ? 'color:#6cc070' : 'color:#e0a040') + '">' + (r.available ? 'Available to download' : 'Not found on GetComics yet, may not download') + '</div>'; }
     return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + (r.collection ? ' book' : ' issue') + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
   }
   function runSearch(q, box) {

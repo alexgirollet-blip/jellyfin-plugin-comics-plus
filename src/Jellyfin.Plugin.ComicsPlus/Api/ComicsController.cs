@@ -460,7 +460,7 @@ public class ComicsController : ControllerBase
 #pragma warning restore CA1031
             return Json(found.Take(10).Select(i => new
             {
-                i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description,
+                i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description, i.Available,
                 inLibrary = have.Contains(i.ComicId),
                 requested = _requests.FindByComic(i.ComicId) is not null,
             }));
