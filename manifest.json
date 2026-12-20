@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.0.0",
+        "changelog": "0.7.0.0. Smarter search: exact titles first, English publishers before foreign editions, unrelated hits dropped. New Collected editions section (trade volumes, compendiums, omnibuses from ComicVine) with one-click requests. 0.6.2.0. The sidebar entry is now \"Discover comics\" and opens Discover with the search box ready. 0.6.1.0. Searches and Discover lists are remembered, open instantly and refresh quietly in the background. 0.6.0.0. New Motion comics tab lists your Motion Comics video library and plays it in the normal Jellyfin player. 0.5.0.0. Discover gets Popular, Popular by year and seven Reading orders (Spider-Man, cosmic Marvel, Hickman Avengers, Krakoa X-Men, Marvel events, Image and DC picks). New Watch mode in the reader plays a comic like a movie, gliding panel by panel with speed control. 0.4.0.0. Search by writer or artist (typos are forgiven) in Discover, Find and request, and Jellyfin's search page. 0.3.0.0. New Discover tab (new releases and coming soon, with a publisher filter, Marvel first) and an Open in Komga button on comic libraries. Needs a ComicVine API key in the settings. 0.2.0.0. Comics you can request now also show on Jellyfin's own search page (new setting, on by default). Search answers are cached for ten minutes. 0.1.0.0. First release.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/alexgirollet-blip/jellyfin-plugin-comics-plus/releases/download/v0.7.0.0/comics-plus_0.7.0.0.zip",
+        "checksum": "1692ab5edacfa7b3bacc2f29b5d0d761",
+        "timestamp": "2026-12-20T09:51:53Z"
+      },
+      {
         "version": "0.6.2.0",
         "changelog": "0.6.2.0. The sidebar entry is now \"Discover comics\" and opens Discover with the search box ready. 0.6.1.0. Searches and Discover lists are remembered, open instantly and refresh quietly in the background. 0.6.0.0. New Motion comics tab lists your Motion Comics video library and plays it in the normal Jellyfin player. 0.5.0.0. Discover gets Popular, Popular by year and seven Reading orders (Spider-Man, cosmic Marvel, Hickman Avengers, Krakoa X-Men, Marvel events, Image and DC picks). New Watch mode in the reader plays a comic like a movie, gliding panel by panel with speed control. 0.4.0.0. Search by writer or artist (typos are forgiven) in Discover, Find and request, and Jellyfin's search page. 0.3.0.0. New Discover tab (new releases and coming soon, with a publisher filter, Marvel first) and an Open in Komga button on comic libraries. Needs a ComicVine API key in the settings. 0.2.0.0. Comics you can request now also show on Jellyfin's own search page (new setting, on by default). Search answers are cached for ten minutes. 0.1.0.0. First release.",
         "targetAbi": "12.2.0.0",
