@@ -150,4 +150,45 @@ public class CoreTests
         public FakeFactory(System.Net.Http.HttpMessageHandler h) { _h = h; }
         public System.Net.Http.HttpClient CreateClient(string name) => new(_h, disposeHandler: false);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task GetComicsDownloadSavesTheFileInPublisherAndSeriesFolder()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cp-test-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var handler = new RoutingHandler();
+            var dl = new Jellyfin.Plugin.ComicsPlus.Core.GetComicsDownloader(new FakeFactory(handler), null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<Jellyfin.Plugin.ComicsPlus.Core.GetComicsDownloader>.Instance);
+            var posts = await dl.SearchAsync("fantastic four hickman", System.Threading.CancellationToken.None);
+            Assert.Single(posts);
+            Assert.Equal("Fantastic Four by Jonathan Hickman \u2013 The Complete Collection Vol. 1 (2018)", posts[0].Title);
+            var job = dl.Start(posts[0].Url, posts[0].Title, "Marvel", "Fantastic Four By Jonathan Hickman", "2010", "tester", root);
+            for (int i = 0; i < 100 && job.Status is "Starting" or "Downloading"; i++) { await System.Threading.Tasks.Task.Delay(50); }
+            Assert.Equal("Done", job.Status);
+            var file = System.IO.Path.Combine(root, "Marvel", "Fantastic Four By Jonathan Hickman (2010)", "Hickman v01.cbz");
+            Assert.True(System.IO.File.Exists(file), job.Error);
+            Assert.Equal(5, new System.IO.FileInfo(file).Length);
+            Assert.False(Jellyfin.Plugin.ComicsPlus.Core.GetComicsDownloader.IsGetComicsUrl("https://evil.example/x"));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class RoutingHandler : System.Net.Http.HttpMessageHandler
+    {
+        protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            var u = request.RequestUri!.ToString();
+            System.Net.Http.HttpResponseMessage r;
+            if (u.Contains("?s=", StringComparison.Ordinal)) { r = Ok("<h1 class=\"post-title\"><a href=\"https://getcomics.org/marvel/ff-hickman-v1/\">Fantastic Four by Jonathan Hickman &#8211; The Complete Collection Vol. 1 (2018)</a></h1>"); }
+            else if (u.Contains("/marvel/", StringComparison.Ordinal)) { r = Ok("<a href=\"https://getcomics.org/dls/abc\" class=\"aio-red\" title=\"Download Now\">"); }
+            else { r = Ok("HELLO"); r.Content.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = "\"Hickman v01.cbz\"" }; }
+            return System.Threading.Tasks.Task.FromResult(r);
+        }
+
+        private static System.Net.Http.HttpResponseMessage Ok(string body) => new(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(body) };
+    }
 }

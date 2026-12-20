@@ -28,6 +28,7 @@ public class ComicsController : ControllerBase
     private readonly RequestStore _requests;
     private readonly MylarClient _mylar;
     private readonly DiscoverClient _discover;
+    private readonly GetComicsDownloader _getcomics;
     private readonly WebInjectionService _injection;
     private readonly EntryPointRegistrar _entries;
     private readonly ILogger<ComicsController> _logger;
@@ -39,6 +40,7 @@ public class ComicsController : ControllerBase
         RequestStore requests,
         MylarClient mylar,
         DiscoverClient discover,
+        GetComicsDownloader getcomics,
         WebInjectionService injection,
         EntryPointRegistrar entries,
         ILogger<ComicsController> logger)
@@ -49,6 +51,7 @@ public class ComicsController : ControllerBase
         _requests = requests;
         _mylar = mylar;
         _discover = discover;
+        _getcomics = getcomics;
         _injection = injection;
         _entries = entries;
         _logger = logger;
@@ -509,6 +512,54 @@ public class ComicsController : ControllerBase
             return Err(502, ex.Message);
         }
     }
+
+    [HttpGet("GetComics")]
+    [Authorize]
+    public async Task<ActionResult> GetComicsSearch([FromQuery] string q)
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (string.IsNullOrWhiteSpace(q) || q.Length > 120) { return Err(400, "Type a title to look for."); }
+        try
+        {
+            var posts = await _getcomics.SearchAsync(q, HttpContext.RequestAborted).ConfigureAwait(false);
+            return Json(posts.Select(p => new { p.Title, p.Url }));
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _logger.LogWarning("Comics Plus: GetComics search failed: {Message}", ex.Message);
+            return Err(502, "GetComics did not answer. Try again in a moment.");
+        }
+    }
+
+    public sealed record NewDownload(string Url, string? Title, string? Publisher, string? Series, string? Year);
+
+    [HttpPost("GetComics/Download")]
+    [Authorize]
+    public ActionResult GetComicsDownload([FromBody] NewDownload body)
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (body is null || string.IsNullOrWhiteSpace(body.Url) || !GetComicsDownloader.IsGetComicsUrl(body.Url)) { return Err(400, "That is not a GetComics link."); }
+        var series = string.IsNullOrWhiteSpace(body.Series) ? (body.Title ?? string.Empty) : body.Series;
+        if (string.IsNullOrWhiteSpace(series)) { return Err(400, "Missing the series name."); }
+        try
+        {
+            var job = _getcomics.Start(body.Url, body.Title ?? series, body.Publisher ?? string.Empty, series, body.Year ?? string.Empty, CurrentUserName, c.ComicsRoot);
+            return Json(new { job.Id, job.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Err(400, ex.Message);
+        }
+    }
+
+    [HttpGet("GetComics/Jobs")]
+    [Authorize]
+    public ActionResult GetComicsJobs()
+        => Json(_getcomics.Jobs().Select(j => new { j.Id, j.Title, j.Status, j.File, j.Bytes, j.Total, j.Error }));
 
     [HttpGet("Creator")]
     [Authorize]

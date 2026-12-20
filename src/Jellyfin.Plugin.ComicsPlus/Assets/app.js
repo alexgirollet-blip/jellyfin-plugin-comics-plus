@@ -400,7 +400,7 @@
         else if (r.stage === 'Queued') { chip = '<span class="chip warn">Downloading</span>'; line = (r.total ? r.have + ' of ' + r.total + ' issues downloaded. ' : '') + (r.message || ''); }
         else { chip = '<span class="chip warn">Adding</span>'; line = r.message; }
         return '<div class="rq"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div><h3>' + esc(r.name) + ' <span class="cp-sub">' + esc(r.year) + '</span></h3><div class="row">' + chip + '<span class="cp-sub">' + esc(r.publisher) + (all ? ' &middot; ' + esc(r.userName) : '') + '</span></div><p>' + esc(line) + '</p>' +
-          (r.total ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '</div></div>';
+          (r.total ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + (r.done ? '' : '<div style="margin-top:6px"><a href="javascript:void(0)" data-gctoggle="' + esc(r.comicId) + '">Not downloading? Get it from GetComics</a></div><div class="gc-card" data-gcname="' + esc(r.name) + '" data-gcpub="' + esc(r.publisher || '') + '" data-gcyear="' + esc(r.year || '') + '" style="margin-top:8px"></div>') + '</div></div>';
       }).join('');
     }).catch(function (x) { if ($('#rq-list')) { $('#rq-list').innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
@@ -523,6 +523,44 @@
   }
 
 
+
+  // ------------------------------------------------------------------ direct GetComics downloads (for collected editions Mylar cannot match)
+  function mb(n) { return n > 1048576 ? (n / 1048576).toFixed(0) + ' MB' : Math.round(n / 1024) + ' KB'; }
+  function gcPanel(host, o) {
+    host._gc = o;
+    host.classList.add('gcp');
+    host.innerHTML = '<div class="cp-sub" style="margin:0 0 8px"><b>Download from GetComics.</b> Mylar only finds single issues. Pick a volume here to download it straight into your library.</div>' +
+      '<form class="row gcp-form" style="margin-bottom:8px"><input class="input" style="flex:1;max-width:420px" value="' + esc(o.query) + '"><button class="btn small" type="submit">Search</button></form><div class="gcp-list"><div class="cp-sub">Looking on GetComics...</div></div><div class="gcp-jobs"></div>';
+    var run = function (q) {
+      var list = host.querySelector('.gcp-list'); list.innerHTML = '<div class="cp-sub">Looking on GetComics...</div>';
+      api('GET', '/ComicsPlus/GetComics?q=' + encodeURIComponent(q)).then(function (posts) {
+        host._posts = posts;
+        list.innerHTML = posts.length ? posts.map(function (p, i) {
+          return '<div class="row" style="justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)"><span style="flex:1">' + esc(p.title) + '</span><button class="btn small primary" data-gcdl="' + i + '">Download</button></div>';
+        }).join('') : '<div class="cp-sub">GetComics has nothing under that name. Try fewer words.</div>';
+      }).catch(function (x) { list.innerHTML = '<div class="cp-sub">' + esc(x.message) + '</div>'; });
+    };
+    host.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); var q = host.querySelector('input').value.trim(); if (q.length >= 3) { run(q); } });
+    run(o.query);
+    gcPoll(host);
+  }
+  function gcPoll(host) {
+    if (host._gcTimer) { return; }
+    var tick = function () {
+      if (!document.body.contains(host)) { host._gcTimer = 0; return; }
+      api('GET', '/ComicsPlus/GetComics/Jobs').then(function (jobs) {
+        var box = host.querySelector('.gcp-jobs'); if (!box) { return; }
+        box.innerHTML = jobs.length ? '<div class="cp-sub" style="margin-top:10px">Downloads</div>' + jobs.slice(0, 8).map(function (j) {
+          var st = j.status === 'Downloading' ? 'Downloading ' + (j.total ? Math.round(100 * j.bytes / j.total) + '% of ' + mb(j.total) : mb(j.bytes)) : j.status === 'Done' ? (j.error || 'In your library. It appears after the next library scan, usually within a minute.') : j.status === 'Failed' ? 'Failed: ' + j.error : 'Starting...';
+          return '<div class="row" style="padding:3px 0"><span style="flex:1">' + esc(j.file || j.title) + '</span><span class="chip ' + (j.status === 'Done' ? 'ok' : j.status === 'Failed' ? 'bad' : 'warn') + '">' + esc(st) + '</span></div>';
+        }).join('') : '';
+        var busy = jobs.some(function (j) { return j.status === 'Downloading' || j.status === 'Starting'; });
+        host._gcTimer = busy ? setTimeout(tick, 2500) : 0;
+      }).catch(function () { host._gcTimer = 0; });
+    };
+    host._gcTimer = setTimeout(tick, 300);
+  }
+
   // ------------------------------------------------------------------ collection page (like a Jellyseerr movie collection)
   function viewCollection(id) {
     shell('discover', '<div class="row" style="margin-bottom:10px"><a href="javascript:history.back()">&larr; Back</a></div><div id="col-body"><div class="cp-sub">Loading collection...</div></div>');
@@ -540,8 +578,9 @@
     b.innerHTML = '<div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start"><div class="card" style="width:190px;flex:none;cursor:default"><div class="cover" style="background-image:url(\'' + esc(d.image) + '\')"><span class="badge">Collection</span></div></div>' +
       '<div style="flex:1;min-width:260px;max-width:760px"><h1 style="margin:0 0 4px">' + esc(d.name) + '</h1><div class="cp-sub">' + esc(d.publisher) + ' &middot; ' + esc(d.year) + ' &middot; ' + d.issues + ' book' + (d.issues === 1 ? '' : 's') + ' in this collection</div>' +
       (d.description ? '<p style="line-height:1.55;margin:14px 0">' + esc(d.description) + '</p>' : '') + '<div style="margin-top:14px">' + state + '</div>' + avail +
-      '<div class="cp-sub" style="margin-top:12px">One request asks for every book below. Downloads appear in your library as they arrive.</div></div></div>' +
+      '<div class="cp-sub" style="margin-top:12px">Requesting asks Mylar for every book below. Mylar only finds single issues, so for bound volumes use the GetComics box.</div><div id="gc-host" style="margin-top:16px;max-width:760px"></div></div></div>' +
       (books ? '<h2 style="margin-top:30px">In this collection</h2><div class="grid">' + books + '</div>' : '');
+    var gh = $('#gc-host'); if (gh) { gcPanel(gh, { query: d.name.replace(/[:\u2013-]/g, ' ').replace(/\s+/g, ' ').trim(), name: d.name, publisher: d.publisher, year: d.year }); }
   }
 
   // ------------------------------------------------------------------ router
@@ -569,6 +608,17 @@
     var go = e.target.closest('[data-go]'); var act = e.target.closest('[data-act]');
     var oreq = e.target.closest('[data-oreq]');
     if (oreq) { oreq.disabled = true; oreq.textContent = 'Requesting...'; requestAllInOrder(parseInt(oreq.getAttribute('data-oreq'), 10)); return; }
+    var gt = e.target.closest('[data-gctoggle]');
+    if (gt) { var gh2 = gt.parentNode.nextElementSibling; if (gh2) { if (gh2.firstChild) { gh2.innerHTML = ''; gh2._gc = null; } else { gcPanel(gh2, { query: gh2.getAttribute('data-gcname').replace(/[:\u2013-]/g, ' ').replace(/\s+/g, ' ').trim(), name: gh2.getAttribute('data-gcname'), publisher: gh2.getAttribute('data-gcpub'), year: gh2.getAttribute('data-gcyear') }); } } return; }
+    var gd = e.target.closest('[data-gcdl]');
+    if (gd) {
+      var gh3 = gd.closest('.gcp'); var o = gh3._gc, post = gh3._posts[parseInt(gd.getAttribute('data-gcdl'), 10)];
+      gd.disabled = true; gd.textContent = 'Starting...';
+      api('POST', '/ComicsPlus/GetComics/Download', { url: post.url, title: post.title, publisher: o.publisher, series: o.name, year: o.year }).then(function () {
+        gd.textContent = 'Started'; gh3._gcTimer = 0; gcPoll(gh3);
+      }).catch(function (x) { gd.disabled = false; gd.textContent = 'Download'; toast(x.message); });
+      return;
+    }
     var cp = e.target.closest('[data-cpub]');
     if (cp) { var cbox = cp.closest('#rq-res, #dc-res'); if (cbox) { cbox._crPub = cp.getAttribute('data-cpub'); drawSearch(cbox); } return; }
     var dm = e.target.closest('[data-dmode]'), dp = e.target.closest('[data-dpub]');

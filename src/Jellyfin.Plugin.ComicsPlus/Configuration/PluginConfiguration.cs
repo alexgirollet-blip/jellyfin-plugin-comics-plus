@@ -26,6 +26,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Series a single user may request per day (0 = unlimited). Protects the server from runaway downloads.</summary>
     public int MaxRequestsPerUserPerDay { get; set; } = 10;
 
+    /// <summary>Folder (as Jellyfin sees it) of the Comics library. Direct GetComics downloads are saved here as Publisher/Series (Year)/file.</summary>
+    public string ComicsRoot { get; set; } = "/LM2/Comics";
+
     /// <summary>Maximum issues queued for download per requested series (0 = no limit).</summary>
     public int MaxIssuesPerRequest { get; set; } = 0;
 
