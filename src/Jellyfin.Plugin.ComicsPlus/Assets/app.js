@@ -246,14 +246,33 @@
     return null;
   }
 
+  var COLLECTION_RX = /\[(tpb|hc|gn)\]|compendium|omnibus|collection|library|deluxe|complete|hardcover|trade|treasury|masterworks|archives|absolute|epic/i;
+  function isCollection(s) { return COLLECTION_RX.test(s.name); }
+  function publisherOf(s) { var parts = String(s.key).replace(/\\/g, '/').split('/').filter(Boolean); return parts.length >= 2 ? parts[parts.length - 2] : 'Other'; }
   function viewLibrary() {
-    var html = '<div class="row" style="margin-bottom:14px"><input class="input" id="lib-q" placeholder="Filter series..."><select class="input" id="lib-sort"><option value="az">A to Z</option><option value="new">Recently added</option></select><span class="cp-sub">' + S.series.length + ' series</span></div><div class="grid" id="lib-grid"></div>';
+    var html = '<div class="row" style="margin-bottom:14px"><input class="input" id="lib-q" placeholder="Filter series..."><select class="input" id="lib-sort"><option value="pub">By publisher</option><option value="az">A to Z</option><option value="new">Recently added</option></select><span class="cp-sub">' + S.series.length + ' series</span></div><div id="lib-grid"></div>';
     shell('library', html);
+    var saved = localStorage.getItem('cp-libsort'); if (saved) { $('#lib-sort').value = saved; }
+    function cards(list) { return '<div class="grid">' + list.map(seriesCard).join('') + '</div>'; }
     function draw() {
       var q = $('#lib-q').value.trim().toLowerCase(); var sort = $('#lib-sort').value;
+      localStorage.setItem('cp-libsort', sort);
       var list = S.series.filter(function (s) { return !q || s.name.toLowerCase().indexOf(q) >= 0; });
-      if (sort === 'new') { list = list.slice().sort(function (a, b) { return String(b.newest).localeCompare(String(a.newest)); }); }
-      $('#lib-grid').innerHTML = list.length ? list.map(seriesCard).join('') : '<div class="empty">Nothing matches.</div>';
+      var out;
+      if (!list.length) { out = '<div class="empty">Nothing matches.</div>'; }
+      else if (sort === 'pub') {
+        var by = {}; list.forEach(function (s) { (by[publisherOf(s)] = by[publisherOf(s)] || []).push(s); });
+        out = Object.keys(by).sort(natural).map(function (pub) {
+          var all = by[pub].slice().sort(function (a, b) { return natural(a.name, b.name); });
+          var series = all.filter(function (s) { return !isCollection(s); }), cols = all.filter(isCollection);
+          return '<h2>' + esc(pub) + ' <span class="cp-sub" style="font-weight:400">' + all.length + '</span></h2>' + (series.length ? cards(series) : '') +
+            (cols.length ? '<h3 style="margin:18px 0 8px;font-size:15px;opacity:.8">Collections</h3>' + cards(cols) : '');
+        }).join('');
+      } else {
+        if (sort === 'new') { list = list.slice().sort(function (a, b) { return String(b.newest).localeCompare(String(a.newest)); }); }
+        out = cards(list);
+      }
+      $('#lib-grid').innerHTML = out;
       wireCovers($('#lib-grid'));
     }
     $('#lib-q').addEventListener('input', draw); $('#lib-sort').addEventListener('change', draw); draw();
