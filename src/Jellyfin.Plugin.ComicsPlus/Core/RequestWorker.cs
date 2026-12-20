@@ -58,6 +58,8 @@ public sealed class RequestWorker : BackgroundService
             return;
         }
 
+        await CheckStaleAsync(ct).ConfigureAwait(false);
+
         foreach (var r in _store.All().Where(x => x.Stage == "Added"))
         {
             try
@@ -75,6 +77,41 @@ public sealed class RequestWorker : BackgroundService
                     x.Message = ex.Message;
                     if (x.Attempts >= 20) { x.Stage = "Failed"; }
                 });
+            }
+        }
+    }
+
+    private DateTime _lastStale = DateTime.MinValue;
+
+    /// <summary>
+    /// Mylar3 only matches single issues. A request that has found nothing after 45 minutes is a bound volume it cannot match:
+    /// stop it searching (each issue costs over a minute and blocks everyone else) and flag it so the app offers GetComics.
+    /// </summary>
+    private async Task CheckStaleAsync(CancellationToken ct)
+    {
+        if (DateTime.UtcNow - _lastStale < TimeSpan.FromMinutes(5)) { return; }
+        _lastStale = DateTime.UtcNow;
+        foreach (var r in _store.All().Where(x => x.Stage == "Queued" && x.CreatedUtc < DateTime.UtcNow.AddMinutes(-45) && x.IssuesQueued > 0))
+        {
+            try
+            {
+                var issues = await _mylar.GetIssuesAsync(r.ComicId, ct).ConfigureAwait(false);
+                if (issues is null || issues.Count == 0 || issues.Any(i => MylarClient.IsHave(i.Status))) { continue; }
+                var wanted = issues.Where(i => string.Equals(i.Status, "Wanted", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (wanted.Count == 0) { continue; }
+                foreach (var i in wanted) { await _mylar.UnqueueIssueAsync(i.Id, ct).ConfigureAwait(false); }
+                _store.Update(r.Id, x =>
+                {
+                    x.Stage = "NotFound";
+                    x.Message = "Mylar3 could not find this one. It looks for single issues and cannot match bound volumes.";
+                });
+                _logger.LogInformation("Comics Plus: request {Name} found nothing in Mylar3 after 45 minutes, offering GetComics", r.Name);
+            }
+#pragma warning disable CA1031
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                _logger.LogWarning("Comics Plus: stale check for {Name} failed: {Message}", r.Name, ex.Message);
             }
         }
     }

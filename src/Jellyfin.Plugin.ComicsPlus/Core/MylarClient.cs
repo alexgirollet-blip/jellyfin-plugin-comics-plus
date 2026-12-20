@@ -141,6 +141,9 @@ public sealed class MylarClient
     public Task QueueIssueAsync(string issueId, CancellationToken ct)
         => CallAsync("queueIssue", new Dictionary<string, string> { ["id"] = issueId }, TimeSpan.FromSeconds(30), ct);
 
+    public Task UnqueueIssueAsync(string issueId, CancellationToken ct)
+        => CallAsync("unqueueIssue", new Dictionary<string, string> { ["id"] = issueId }, TimeSpan.FromSeconds(30), ct);
+
     public Task ForceSearchAsync(CancellationToken ct)
         => CallAsync("forceSearch", null, TimeSpan.FromSeconds(30), ct);
 

@@ -659,6 +659,17 @@ public class ComicsController : ControllerBase
         }
     }
 
+    [HttpPost("Requests/{id}/Retry")]
+    [Authorize]
+    public ActionResult RetryRequest(string id)
+    {
+        var r = _requests.Find(id);
+        if (r is null) { return Err(404, "Request not found."); }
+        if (!IsAdmin && r.UserId != CurrentUserId.ToString("N")) { return Err(403, "That is not your request."); }
+        _requests.Update(r.Id, x => { x.Stage = "Added"; x.Attempts = 0; x.Message = "Searching again..."; });
+        return Json(new { ok = true });
+    }
+
     [HttpGet("Requests")]
     [Authorize]
     public async Task<ActionResult> ListRequests([FromQuery] bool all = false)
@@ -670,7 +681,7 @@ public class ComicsController : ControllerBase
         foreach (var r in mine)
         {
             ComicCounts? counts = null;
-            if (r.Stage == "Queued" || r.Stage == "Added")
+            if (r.Stage == "Queued" || r.Stage == "Added" || r.Stage == "NotFound")
             {
                 counts = await CountsAsync(r.ComicId).ConfigureAwait(false);
             }

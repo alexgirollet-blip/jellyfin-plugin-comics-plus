@@ -396,12 +396,14 @@
       box.innerHTML = list.map(function (r) {
         var pct = r.total ? Math.round(100 * r.have / r.total) : 0; var chip, line;
         if (r.stage === 'Failed') { chip = '<span class="chip bad">Failed</span>'; line = r.message; }
+        else if (r.stage === 'NotFound') { chip = '<span class="chip bad">Not found by Mylar</span>'; line = r.message; }
         else if (r.done) { chip = '<span class="chip ok">Ready to read</span>'; line = r.have + ' of ' + r.total + ' issues downloaded.'; }
         else if (r.stage === 'Queued') { chip = '<span class="chip warn">Downloading</span>'; line = (r.total ? r.have + ' of ' + r.total + ' issues downloaded. ' : '') + (r.message || ''); }
         else { chip = '<span class="chip warn">Adding</span>'; line = r.message; }
         return '<div class="rq"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div><h3>' + esc(r.name) + ' <span class="cp-sub">' + esc(r.year) + '</span></h3><div class="row">' + chip + '<span class="cp-sub">' + esc(r.publisher) + (all ? ' &middot; ' + esc(r.userName) : '') + '</span></div><p>' + esc(line) + '</p>' +
-          (r.total ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + (r.done ? '' : '<div style="margin-top:6px"><a href="javascript:void(0)" data-gctoggle="' + esc(r.comicId) + '">Not downloading? Get it from GetComics</a></div><div class="gc-card" data-gcname="' + esc(r.name) + '" data-gcpub="' + esc(r.publisher || '') + '" data-gcyear="' + esc(r.year || '') + '" style="margin-top:8px"></div>') + '</div></div>';
+          (r.total ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + (r.done ? '' : '<div style="margin-top:6px"><a href="javascript:void(0)" data-gctoggle="' + esc(r.comicId) + '">' + (r.stage === 'NotFound' ? 'Hide GetComics' : 'Not downloading? Get it from GetComics') + '</a>' + (r.stage === 'NotFound' || r.stage === 'Failed' || r.stage === 'Queued' ? ' &nbsp;&middot;&nbsp; <a href="javascript:void(0)" data-rqretry="' + esc(r.id) + '">Search Mylar again</a>' : '') + '</div><div class="gc-card"' + (r.stage === 'NotFound' ? ' data-auto="1"' : '') + ' data-gcname="' + esc(r.name) + '" data-gcpub="' + esc(r.publisher || '') + '" data-gcyear="' + esc(r.year || '') + '" style="margin-top:8px"></div>') + '</div></div>';
       }).join('');
+      box.querySelectorAll('.gc-card[data-auto]').forEach(function (h) { gcPanel(h, { query: h.getAttribute('data-gcname').replace(/[:\u2013-]/g, ' ').replace(/\s+/g, ' ').trim(), name: h.getAttribute('data-gcname'), publisher: h.getAttribute('data-gcpub'), year: h.getAttribute('data-gcyear') }); });
     }).catch(function (x) { if ($('#rq-list')) { $('#rq-list').innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
 
@@ -608,6 +610,8 @@
     var go = e.target.closest('[data-go]'); var act = e.target.closest('[data-act]');
     var oreq = e.target.closest('[data-oreq]');
     if (oreq) { oreq.disabled = true; oreq.textContent = 'Requesting...'; requestAllInOrder(parseInt(oreq.getAttribute('data-oreq'), 10)); return; }
+    var rr = e.target.closest('[data-rqretry]');
+    if (rr) { rr.textContent = 'Searching again...'; api('POST', '/ComicsPlus/Requests/' + encodeURIComponent(rr.getAttribute('data-rqretry')) + '/Retry').then(function () { toast('Mylar will search again.'); loadRequests(); }).catch(function (x) { toast(x.message); }); return; }
     var gt = e.target.closest('[data-gctoggle]');
     if (gt) { var gh2 = gt.parentNode.nextElementSibling; if (gh2) { if (gh2.firstChild) { gh2.innerHTML = ''; gh2._gc = null; } else { gcPanel(gh2, { query: gh2.getAttribute('data-gcname').replace(/[:\u2013-]/g, ' ').replace(/\s+/g, ' ').trim(), name: gh2.getAttribute('data-gcname'), publisher: gh2.getAttribute('data-gcpub'), year: gh2.getAttribute('data-gcyear') }); } } return; }
     var gd = e.target.closest('[data-gcdl]');
