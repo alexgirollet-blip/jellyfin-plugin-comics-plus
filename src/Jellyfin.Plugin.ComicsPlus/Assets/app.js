@@ -1070,7 +1070,7 @@
       c.page = Math.max(0, np); cineRun(c, ++c.gen);
     }
     else if (cmd === 'smart') { c.smart = !c.smart; localStorage.setItem('cp-cine-smart', c.smart ? '1' : '0'); $('.cine-smart', ov).classList.toggle('off', !c.smart); toast(c.smart ? 'Smart pacing on' : 'Smart pacing off (even pacing)'); c.gen++; cineRun(c, c.gen); }
-    else if (cmd === 'skip' || cmd === 'back') { c.jump = cmd === 'skip' ? 1 : -1; if (c.paused) { cineCmd('pause'); } }
+    else if (cmd === 'skip' || cmd === 'back') { c.jump = cmd === 'skip' ? 1 : -1; if (c.paused) { c.paused = false; $('[data-c=pause]', ov).innerHTML = '&#10074;&#10074;'; } return; } // arrows never raise the toolbar
     else if (cmd === 'exit') { stopCinema(); }
     ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000);
   }
