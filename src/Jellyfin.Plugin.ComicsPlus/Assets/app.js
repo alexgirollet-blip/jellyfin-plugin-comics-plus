@@ -990,13 +990,13 @@
   // dwell in "movie seconds" at 1x: reading time + a look at the art + a beat for big moments
   function smartDwell(m, areaFrac) {
     var read = m.words * 0.25, look = 0.7 + m.detail * 2.4, big = clamp((areaFrac - 0.28) * 4, 0, 1.6) + m.boom * 1.4;
-    return clamp(0.9 + read + look + big, 1.3, 13);
+    return clamp(0.9 + read + look + big, 3, 13);
   }
 
   // Camera stops for one page: a wide shot, then a close shot of each panel.
   function cineStops(img, first, rtl, vw, vh, smart) {
     var iw = img.naturalWidth, ih = img.naturalHeight, fit = Math.min(vw / iw, vh / ih), maxS = fit * 3.4;
-    var stops = [{ s: fit, cx: iw / 2, cy: ih / 2, dwell: first ? 2.6 : 1.2, slow: false }];
+    var stops = [{ s: fit, cx: iw / 2, cy: ih / 2, dwell: first ? 2.6 : 1.6, slow: false }];
     if (first) { return stops; }
     var panels = detectPanels(img, rtl);
     if (smart) { window.__cpLast = panels; }
@@ -1018,6 +1018,7 @@
       }
       else { stops.push({ s: Math.min(fit * 1.18, maxS), cx: iw / 2, cy: ih / 2, dwell: 3.6, slow: true }); }
     }
+    stops.forEach(function (st, n) { if (n > 0) { st.dwell = Math.max(st.dwell, 3); } }); // never flash past a panel
     return stops;
   }
   function cineTransform(st, iw, ih, vw, vh) {
@@ -1041,7 +1042,7 @@
     if (r.panel) { togglePanel(); }
     var ov = document.createElement('div'); ov.className = 'rd-cine';
     ov.innerHTML = '<div class="cine-view"><img class="cine-img" alt=""></div><div class="cine-hud"><button class="ib" data-c="prev" title="Previous page">&#9198;</button><button class="ib" data-c="pause" title="Pause (Space)">&#10074;&#10074;</button><button class="ib" data-c="next" title="Next page">&#9197;</button>' +
-      '<span class="cine-sep"></span><button class="ib cine-smart" data-c="smart" title="Smart pacing: lingers on text and detail, subtle shake on explosions">&#10024;</button><button class="ib cine-trans" data-c="trans" title="Page transition"></button><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
+      '<span class="cine-sep"></span><button class="ib cine-smart" data-c="smart" title="Smart pacing: lingers on text and detail, subtle shake on explosions">&#10024;</button><button class="ib cine-trans" data-c="trans" title="Page transition"></button><button class="ib" data-c="full" title="Full screen (F)">&#9974;</button><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
       '<span class="cine-sep"></span><span class="cine-pg"></span><button class="ib" data-c="exit" title="Stop watching (Esc)">&#10005;</button></div>';
     r.el.appendChild(ov);
     var c = r.cine = { el: ov, speed: cineSavedSpeed(), smart: localStorage.getItem('cp-cine-smart') !== '0', trans: cineTrans(), paused: false, gen: 0, page: r.page, idleT: null };
@@ -1057,6 +1058,7 @@
       if (!b) { cineCmd('pause'); return; }
       cineCmd(b.getAttribute('data-c'));
     });
+    if (localStorage.getItem('cp-cine-full') !== '0') { c.fsAuto = !fsElement(); enterFullscreen(true); }
     toast('Watching like a movie (v' + (document.body.getAttribute('data-cp-version') || '?') + '). Space pauses, Left and Right skip panels, Up and Down change speed, Esc stops.');
     cineRun(c, ++c.gen);
   }
@@ -1074,14 +1076,15 @@
       c.page = Math.max(0, np); cineRun(c, ++c.gen);
     }
     else if (cmd === 'smart') { c.smart = !c.smart; localStorage.setItem('cp-cine-smart', c.smart ? '1' : '0'); $('.cine-smart', ov).classList.toggle('off', !c.smart); toast(c.smart ? 'Smart pacing on' : 'Smart pacing off (even pacing)'); c.gen++; cineRun(c, c.gen); }
+    else if (cmd === 'full') { toggleFullscreen(); }
     else if (cmd === 'trans') { c.trans = CINE_TRANS[(CINE_TRANS.indexOf(c.trans) + 1) % CINE_TRANS.length]; localStorage.setItem('cp-cine-trans', c.trans); c.showTrans(); toast('Page transition: ' + CINE_TRANS_NAME[c.trans]); }
-    else if (cmd === 'skip' || cmd === 'back') { c.jump = cmd === 'skip' ? 1 : -1; if (c.paused) { c.paused = false; $('[data-c=pause]', ov).innerHTML = '&#10074;&#10074;'; } return; } // arrows never raise the toolbar
+    else if (cmd === 'skip' || cmd === 'back') { c.jump = cmd === 'skip' ? 1 : -1; return; } // stays paused if paused // arrows never raise the toolbar
     else if (cmd === 'exit') { stopCinema(); }
     ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000);
   }
   function stopCinema() {
     var r = RD, c = r && r.cine; if (!c) { return; }
-    c.gen++; clearTimeout(c.idleT); c.el.remove(); r.cine = null;
+    c.gen++; clearTimeout(c.idleT); c.el.remove(); r.cine = null; if (c.fsAuto) { exitFullscreen(); }
     showPage(clamp(c.page, 0, r.count - 1), true);
   }
   function cineKey(e) {
@@ -1178,7 +1181,14 @@
     r.stack = []; showPage(r.page);
   }
   function toggleZoom() { var r = RD; if (r.settings.mode === 'scroll') { return; } r.zoom = !r.zoom; var st = $('.rd-stage', r.el); st.classList.toggle('zoom', r.zoom); toast(r.zoom ? 'Zoom on: drag to look around. Press Z to leave.' : 'Zoom off'); }
-  function toggleFullscreen() { if (document.fullscreenElement) { document.exitFullscreen(); } else if (RD.el.requestFullscreen) { RD.el.requestFullscreen().catch(function () { toast('Full screen is not allowed here.'); }); } }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function enterFullscreen(quiet) {
+    var el = RD && RD.el; if (!el || fsElement()) { return; }
+    var f = el.requestFullscreen || el.webkitRequestFullscreen; if (!f) { if (!quiet) { toast('Full screen is not available here.'); } return; }
+    try { var p = f.call(el); if (p && p.catch) { p.catch(function () { if (!quiet) { toast('Full screen is not allowed here.'); } }); } } catch (e) { if (!quiet) { toast('Full screen is not allowed here.'); } }
+  }
+  function exitFullscreen() { var f = document.exitFullscreen || document.webkitExitFullscreen; if (fsElement() && f) { try { var p = f.call(document); if (p && p.catch) { p.catch(function () { }); } } catch (e) { /* ignore */ } } }
+  function toggleFullscreen() { if (fsElement()) { exitFullscreen(); } else { enterFullscreen(false); } }
   function togglePanel() {
     var r = RD; r.panel = !r.panel; var old = $('.rd-panel', r.el); if (old) { old.remove(); }
     $('[data-r=settings]', r.el).classList.toggle('on', r.panel);
