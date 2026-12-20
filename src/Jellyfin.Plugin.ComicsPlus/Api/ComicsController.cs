@@ -112,8 +112,18 @@ public class ComicsController : ControllerBase
         using var s = asm.GetManifestResourceStream(resource)!;
         using var ms = new MemoryStream();
         s.CopyTo(ms);
-        Response.Headers.CacheControl = "no-cache";
-        return File(ms.ToArray(), contentType);
+        Response.Headers.CacheControl = "no-store";
+        var bytes = ms.ToArray();
+        if (name == "app.html")
+        {
+            // Version the script and stylesheet URLs so a device that cached an old reader fetches the new one.
+            var v = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0";
+            bytes = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(bytes)
+                .Replace("src=\"app.js\"", "src=\"app.js?v=" + v + "\"", StringComparison.Ordinal).Replace("href=\"app.css\"", "href=\"app.css?v=" + v + "\"", StringComparison.Ordinal)
+                .Replace("<body>", "<body data-cp-version=\"" + v + "\">", StringComparison.Ordinal));
+        }
+
+        return File(bytes, contentType);
     }
 
     // ------------------------------------------------------------------ app config and admin

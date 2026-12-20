@@ -1057,7 +1057,7 @@
       if (!b) { cineCmd('pause'); return; }
       cineCmd(b.getAttribute('data-c'));
     });
-    toast('Watching like a movie. Space pauses, Left and Right skip panels, Up and Down change speed, Esc stops.');
+    toast('Watching like a movie (v' + (document.body.getAttribute('data-cp-version') || '?') + '). Space pauses, Left and Right skip panels, Up and Down change speed, Esc stops.');
     cineRun(c, ++c.gen);
   }
   function cineCmd(cmd) {
