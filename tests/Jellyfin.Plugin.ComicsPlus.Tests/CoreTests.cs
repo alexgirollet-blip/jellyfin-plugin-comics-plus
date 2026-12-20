@@ -114,4 +114,16 @@ public class CoreTests
         Assert.True(DiscoverClient.Similarity("spider man", DiscoverClient.Normalize("Jonathan Hickman")) < 0.5);
         Assert.Equal("jose munoz", DiscoverClient.Normalize("José Muñoz"));
     }
+
+    [Fact]
+    public void ExactTitlesRankAboveLooseMatches()
+    {
+        var exact = DiscoverClient.Relevance("invincible", "Invincible", 145, "Image");
+        var ironMan = DiscoverClient.Relevance("invincible", "Invincible Iron Man", 62, "Marvel");
+        var foreign = DiscoverClient.Relevance("invincible", "Invincible", 12, "Cross Cult");
+        var unrelated = DiscoverClient.Relevance("invincible", "The Ossan Newbie Adventurer, Trained to Death by the Most Powerful Party, Became Invincible", 2, "One Peace Books");
+        Assert.True(exact > ironMan);
+        Assert.True(ironMan > foreign);
+        Assert.True(foreign > unrelated);
+    }
 }

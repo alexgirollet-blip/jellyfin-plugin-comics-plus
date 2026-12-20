@@ -299,7 +299,7 @@
   // ------------------------------------------------------------------ shared search (titles and creators)
   function resultCard(r, i, extra) {
     var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">Request</button>';
-    return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + ' issue' + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
+    return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + (r.collection ? ' book' : ' issue') + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
   }
   function runSearch(q, box) {
     box.innerHTML = '<div class="cp-sub">Searching... this can take up to 30 seconds.</div>';
@@ -310,8 +310,13 @@
     var titleP = cachedApi('/ComicsPlus/Search?q=' + enc, SEARCH_TTL, function (d) { if (box._tok === token && Array.isArray(d)) { box._titles = d; drawSearch(box); } }).catch(function (x) { return { error: x.message }; });
     Promise.all([titleP, creatorP]).then(function (r) {
       if (box._tok !== token) { return; }
-      box._q = q; box._titles = Array.isArray(r[0]) ? r[0] : []; box._err = r[0] && r[0].error; box._cr = r[1] || none; box._crPub = 'All';
+      box._q = q; box._titles = Array.isArray(r[0]) ? r[0] : []; box._err = r[0] && r[0].error; box._cr = r[1] || none; box._crPub = 'All'; box._col = []; box._colBusy = !!S.cfg.discover;
       drawSearch(box);
+      if (S.cfg.discover) {
+        cachedApi('/ComicsPlus/Collections?q=' + enc, 6 * 3600 * 1000, function (d) { if (box._tok === token && Array.isArray(d)) { box._col = d; drawSearch(box); } })
+          .then(function (d) { if (box._tok === token) { box._col = Array.isArray(d) ? d : []; box._colBusy = false; drawSearch(box); } })
+          .catch(function () { if (box._tok === token) { box._colBusy = false; drawSearch(box); } });
+      }
     });
   }
   function drawSearch(box) {
@@ -331,7 +336,15 @@
     if (titles.length) {
       html += (hasCr ? '<h2 style="margin-top:28px">Series matching "' + esc(q) + '"</h2>' : '') + '<div class="grid">' + titles.map(function (r) { flat.push(r); return resultCard(r, flat.length - 1); }).join('') + '</div>';
     }
-    if (!hasCr && !titles.length) { html = '<div class="empty">' + (box._err ? esc(box._err) : 'Nothing found for "' + esc(q) + '". Try a series title or a writer or artist name.') + '</div>'; }
+    var seenAll = {}; flat.forEach(function (r) { seenAll[r.comicId] = 1; });
+    var cols = (box._col || []).filter(function (r) { return !seenAll[r.comicId]; });
+    if (cols.length) {
+      html += '<h2 style="margin-top:28px">Collected editions</h2><div class="cp-sub">Trade volumes, compendiums and omnibuses of "' + esc(q) + '". One request gets the whole collection.</div><div class="grid" style="margin-top:12px">' + cols.map(function (r) { r.collection = true; flat.push(r); return resultCard(r, flat.length - 1); }).join('') + '</div>';
+    } else if (box._colBusy && (titles.length || hasCr)) {
+      html += '<div class="cp-sub" style="margin-top:22px">Looking for collected editions...</div>';
+    }
+    if (!hasCr && !titles.length && !cols.length && !box._colBusy) { html = '<div class="empty">' + (box._err ? esc(box._err) : 'Nothing found for "' + esc(q) + '". Try a series title or a writer or artist name.') + '</div>'; }
+    else if (!hasCr && !titles.length && !cols.length && box._colBusy) { html = '<div class="cp-sub">Looking for collected editions...</div>'; }
     box._results = flat; box.innerHTML = html;
   }
 

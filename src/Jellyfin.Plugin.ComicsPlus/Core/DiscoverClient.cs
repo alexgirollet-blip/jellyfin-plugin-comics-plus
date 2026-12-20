@@ -229,6 +229,119 @@ public sealed class DiscoverClient : IDisposable
         return sorted.ToList();
     }
 
+    // ------------------------------------------------------------------ relevance and collected editions
+
+    private static readonly System.Text.RegularExpressions.Regex Foreign = new(
+        "cross cult|delcourt|saldapress|soleil|televisa|panini|j-novel|seven seas|one peace|europe comics|planeta|norma|glenat|dargaud|carlsen|egmont|bao publishing|ediciones|editora|casterman|kana|urban|semic|lombard|dupuis|kodansha|shueisha|shogakukan|yen press|viz",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex CollectionName = new(
+        @"compendium|omnibus|collection|library|deluxe|complete|trade|tpb|hardcover|anthology|treasury|essential|masterworks|archives|visionaries|epic collection|absolute|book \d",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex VolumeIssue = new(
+        @"^\s*(vol(ume|\.)?|book|tpb|hc|part|v)\s*\.?\s*([0-9]+|[ivxlc]+)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>How well a series matches what was typed: exact titles first, then ones that start with it, then the rest; bigger runs and English-language publishers rank higher.</summary>
+    public static double Relevance(string query, string name, int issues, string publisher)
+    {
+        var q = StripThe(Normalize(query)); var n = StripThe(Normalize(name));
+        if (q.Length == 0 || n.Length == 0) { return 0; }
+        var qw = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); var nw = n.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        double score;
+        if (n == q) { score = 100; }
+        else if (n.StartsWith(q + " ", StringComparison.Ordinal)) { score = 70; }
+        else if (qw.All(w => nw.Contains(w))) { score = 50; }
+        else if (n.Contains(q, StringComparison.Ordinal)) { score = 35; }
+        else { score = 10 + 25 * Similarity(q, n); }
+        score -= Math.Min(30, Math.Max(0, nw.Length - qw.Length) * 4);
+        score += Math.Min(20, Math.Log10(Math.Max(1, issues) + 1) * 8);
+        if (Foreign.IsMatch(publisher ?? string.Empty)) { score -= 50; }
+        return score;
+    }
+
+    private static string StripThe(string s) => s.StartsWith("the ", StringComparison.Ordinal) ? s[4..] : s;
+
+    /// <summary>True for publishers that mostly print other languages (their copies of a series are rarely what was meant).</summary>
+    public static bool IsForeignPublisher(string publisher) => Foreign.IsMatch(publisher ?? string.Empty);
+
+    private readonly Dictionary<string, (DateTime At, IReadOnlyList<DiscoverItem> Items)> _collections = new();
+
+    /// <summary>Collected editions (trade volumes, compendiums, omnibuses) of a series, taken from ComicVine's own catalogue.</summary>
+    public async Task<IReadOnlyList<DiscoverItem>> CollectionsAsync(string query, CancellationToken ct)
+    {
+        var q = Normalize(query);
+        if (q.Length < 3 || !IsConfigured) { return Array.Empty<DiscoverItem>(); }
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_collections.TryGetValue(q, out var hit) && hit.At > DateTime.UtcNow - Keep) { return hit.Items; }
+            if (_collections.Count > 200) { _collections.Clear(); }
+            var items = await FindCollectionsAsync(q, ct).ConfigureAwait(false);
+            _collections[q] = (DateTime.UtcNow, items);
+            return items;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<DiscoverItem>> FindCollectionsAsync(string q, CancellationToken ct)
+    {
+        var words = StripThe(q).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var cands = new Dictionary<long, JsonElement>();
+        foreach (var term in new[] { q, q + " collection", q + " compendium omnibus" })
+        {
+            var page = await CallAsync("search/?format=json&resources=volume&limit=40&field_list=id,name,start_year,publisher,count_of_issues,image,deck,site_detail_url&query=" + Uri.EscapeDataString(term), ct).ConfigureAwait(false);
+            foreach (var e in Results(page))
+            {
+                var id = Num(e, "id");
+                if (id != 0) { cands.TryAdd(id, e); }
+            }
+        }
+
+        var ranked = cands
+            .Select(kv =>
+            {
+                var e = kv.Value;
+                var name = Text(e, "name");
+                var pub = e.TryGetProperty("publisher", out var p) && p.ValueKind == JsonValueKind.Object ? Text(p, "name") : string.Empty;
+                var nw = Normalize(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                return (Id: kv.Key, E: e, Name: name, Pub: pub, Issues: (int)Num(e, "count_of_issues"), Match: words.All(w => nw.Contains(w)), Keyword: CollectionName.IsMatch(name));
+            })
+            .Where(c => c.Match && c.Issues >= 1 && !Foreign.IsMatch(c.Pub))
+            .OrderByDescending(c => c.Keyword)
+            .ThenByDescending(c => Relevance(q, c.Name, c.Issues, c.Pub))
+            .Take(10)
+            .ToList();
+
+        var found = new List<DiscoverItem>();
+        foreach (var c in ranked)
+        {
+            var detail = await CallAsync($"volume/4050-{c.Id.ToString(CultureInfo.InvariantCulture)}/?format=json&field_list=issues", ct).ConfigureAwait(false);
+            var total = 0; var vols = 0;
+            if (detail.TryGetProperty("results", out var r) && r.ValueKind == JsonValueKind.Object && r.TryGetProperty("issues", out var iss) && iss.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var i in iss.EnumerateArray())
+                {
+                    total++;
+                    if (VolumeIssue.IsMatch(Text(i, "name"))) { vols++; }
+                }
+            }
+
+            var isCollection = c.Keyword || (total > 0 && vols * 10 >= total * 6);
+            if (!isCollection) { continue; }
+            var image = c.E.TryGetProperty("image", out var im) && im.ValueKind == JsonValueKind.Object ? Text(im, "medium_url") : string.Empty;
+            var n = Math.Max(c.Issues, total);
+            var desc = n + (n == 1 ? " book" : " books") + " in this collected edition" + (Text(c.E, "deck").Length > 0 ? ". " + Text(c.E, "deck") : string.Empty);
+            found.Add(new DiscoverItem(c.Id.ToString(CultureInfo.InvariantCulture), c.Name, Text(c.E, "start_year"), c.Pub, image, n, Text(c.E, "site_detail_url"), desc, string.Empty));
+        }
+
+        return found.OrderByDescending(f => f.Issues).ToList();
+    }
+
     private async Task<JsonElement> CallAsync(string path, CancellationToken ct)
     {
         var key = _key();

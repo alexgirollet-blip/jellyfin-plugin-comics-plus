@@ -10,6 +10,7 @@ A better comic reader and in-Jellyfin comic requests, for Jellyfin 12.2+.
 - **Discover lists:** Popular picks, Popular by year, and Reading orders (hand-picked, with a Request all button). New releases and Coming soon use live ComicVine data.
 - **Watch mode:** the play button in the reader (or W) plays the comic like a movie. The camera glides panel by panel, you can change speed any time, and nothing needs pressing.
 - **Motion comics:** a tab listing your Jellyfin library named Motion Comics (any library with that name). Titles and episodes open in Jellyfin's normal video player.
+- **Smarter search and collections:** exact titles come first, foreign-language editions and unrelated matches sink or drop out, and a Collected editions section lists trade volumes, compendiums and omnibuses (from ComicVine) that you can request in one go.
 - **Open in Komga:** if you enter a Komga address, comic libraries in Jellyfin get an "Open in Komga" button.
 - **Find and request:** search ComicVine from inside Jellyfin and request a series. It is added to [Mylar3](https://github.com/mylar3/mylar3) automatically (no approval step) and the app shows download progress. A per-user daily limit protects the server. Matching comics also appear as a "Comics you can request" row on Jellyfin's own search page (needs File Transformation; can be turned off in the plugin settings).
 - **TV remote:** works with a D-pad. Left and right turn pages, OK is next, Up shows controls, Down opens settings, Back closes.

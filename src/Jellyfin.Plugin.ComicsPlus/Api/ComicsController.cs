@@ -328,6 +328,19 @@ public class ComicsController : ControllerBase
     // Searches go to ComicVine through Mylar3, which rate-limits; remember answers for a few minutes.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, System.Collections.Generic.IReadOnlyList<Jellyfin.Plugin.ComicsPlus.Core.SearchResult> Results)> SearchCache = new();
 
+    /// <summary>Puts the titles that really match what was typed first and drops the unrelated ones.</summary>
+    private static System.Collections.Generic.IReadOnlyList<Jellyfin.Plugin.ComicsPlus.Core.SearchResult> Rank(string q, System.Collections.Generic.IReadOnlyList<Jellyfin.Plugin.ComicsPlus.Core.SearchResult> all)
+    {
+        var words = Jellyfin.Plugin.ComicsPlus.Core.DiscoverClient.Normalize(q).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var scored = all
+            .Select(r => (R: r, S: Jellyfin.Plugin.ComicsPlus.Core.DiscoverClient.Relevance(q, r.Name, r.Issues, r.Publisher), Hit: words.All(w => Jellyfin.Plugin.ComicsPlus.Core.DiscoverClient.Normalize(r.Name).Split(' ').Contains(w))))
+            .ToList();
+        // Keep only titles holding every typed word, unless that leaves almost nothing (then a misspelling is likely).
+        var kept = scored.Where(x => x.Hit).ToList();
+        if (kept.Count < 3) { kept = scored; }
+        return kept.OrderByDescending(x => x.S).ThenByDescending(x => x.R.Issues).Select(x => x.R).ToList();
+    }
+
     [HttpGet("Search")]
     [Authorize]
     public async Task<ActionResult> Search([FromQuery] string q)
@@ -346,8 +359,8 @@ public class ComicsController : ControllerBase
                 SearchCache[key] = hit;
             }
 
-            var results = hit.Results;
-            return Json(results.Take(40).Select(r => new
+            var results = Rank(q.Trim(), hit.Results);
+            return Json(results.Take(30).Select(r => new
             {
                 r.ComicId, r.Name, r.Year, r.Publisher, r.Image, r.Issues, r.Url, r.Description,
                 inLibrary = r.InLibrary,
@@ -428,6 +441,37 @@ public class ComicsController : ControllerBase
         }
 
         return Content(root?.ToJsonString() ?? "{}", "application/json; charset=utf-8");
+    }
+
+    [HttpGet("Collections")]
+    [Authorize]
+    public async Task<ActionResult> Collections([FromQuery] string q)
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (!_discover.IsConfigured || string.IsNullOrWhiteSpace(q)) { return Json(Array.Empty<object>()); }
+        try
+        {
+            var found = await _discover.CollectionsAsync(q.Trim(), HttpContext.RequestAborted).ConfigureAwait(false);
+            System.Collections.Generic.HashSet<string> have;
+            try { have = await _mylar.LibraryIdsAsync(HttpContext.RequestAborted).ConfigureAwait(false); }
+#pragma warning disable CA1031
+            catch (Exception ex) when (ex is not OperationCanceledException) { have = new System.Collections.Generic.HashSet<string>(); }
+#pragma warning restore CA1031
+            return Json(found.Take(10).Select(i => new
+            {
+                i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description,
+                inLibrary = have.Contains(i.ComicId),
+                requested = _requests.FindByComic(i.ComicId) is not null,
+            }));
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _logger.LogWarning("Comics Plus: collections search failed: {Message}", ex.Message);
+            return Json(Array.Empty<object>());
+        }
     }
 
     [HttpGet("Creator")]
