@@ -474,6 +474,42 @@ public class ComicsController : ControllerBase
         }
     }
 
+    [HttpGet("Collection")]
+    [Authorize]
+    public async Task<ActionResult> Collection([FromQuery] string id)
+    {
+        var c = Plugin.Instance?.Configuration;
+        if (c is null || !c.EnableRequests) { return Err(403, "Requests are turned off."); }
+        if (!_discover.IsConfigured || !long.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var vid)) { return Err(400, "Collection details need a ComicVine API key."); }
+        try
+        {
+            var d = await _discover.VolumeAsync(vid, HttpContext.RequestAborted).ConfigureAwait(false);
+            if (d is null) { return Err(404, "Collection not found."); }
+            System.Collections.Generic.HashSet<string> have;
+            try { have = await _mylar.LibraryIdsAsync(HttpContext.RequestAborted).ConfigureAwait(false); }
+#pragma warning disable CA1031
+            catch (Exception ex) when (ex is not OperationCanceledException) { have = new System.Collections.Generic.HashSet<string>(); }
+#pragma warning restore CA1031
+            var avail = await _discover.OnGetComicsAsync(d.Info.Name, HttpContext.RequestAborted).ConfigureAwait(false);
+            var i = d.Info;
+            return Json(new
+            {
+                i.ComicId, i.Name, i.Year, i.Publisher, i.Image, i.Issues, i.Url, i.Description,
+                available = avail,
+                inLibrary = have.Contains(i.ComicId),
+                requested = _requests.FindByComic(i.ComicId) is not null,
+                books = d.Books.Select(b => new { b.Number, b.Name, b.Date, b.Image }),
+            });
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _logger.LogWarning("Comics Plus: collection details failed: {Message}", ex.Message);
+            return Err(502, ex.Message);
+        }
+    }
+
     [HttpGet("Creator")]
     [Authorize]
     public async Task<ActionResult> Creator([FromQuery] string q)

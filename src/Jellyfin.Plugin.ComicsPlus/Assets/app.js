@@ -319,7 +319,7 @@
   function resultCard(r, i, extra) {
     var state = r.inLibrary ? '<span class="chip ok">In library</span>' : r.requested ? '<span class="chip">Requested</span>' : '<button class="btn small primary" data-act="req" data-i="' + i + '">' + (r.available === false ? 'Request anyway' : 'Request') + '</button>';
     if (r.collection && r.available !== undefined && r.available !== null) { extra = (extra || '') + '<div class="s" style="margin-top:4px;' + (r.available ? 'color:#6cc070' : 'color:#e0a040') + '">' + (r.available ? 'Available to download' : 'Not found on GetComics yet, may not download') + '</div>'; }
-    return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')"></div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + (r.collection ? ' book' : ' issue') + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
+    return '<div class="card"' + (r.collection ? ' data-go="#/collection/' + esc(r.comicId) + '" style="cursor:pointer" title="Open this collection"' : ' style="cursor:default"') + '><div class="cover" style="background-image:url(\'' + esc(r.image) + '\')">' + (r.collection ? '<span class="badge">Collection</span>' : '') + '</div><div class="meta"><div class="t" title="' + esc(r.description) + '">' + esc(r.name) + '</div><div class="s">' + esc(r.publisher) + ' &middot; ' + esc(r.year) + ' &middot; ' + r.issues + (r.collection ? ' book' : ' issue') + (r.issues === 1 ? '' : 's') + '</div>' + (extra || '') + '<div style="margin-top:8px">' + state + '</div></div></div>';
   }
   function runSearch(q, box) {
     box.innerHTML = '<div class="cp-sub">Searching... this can take up to 30 seconds.</div>';
@@ -522,6 +522,28 @@
     }).catch(function (x) { var b = $('#mo-body'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
   }
 
+
+  // ------------------------------------------------------------------ collection page (like a Jellyseerr movie collection)
+  function viewCollection(id) {
+    shell('discover', '<div class="row" style="margin-bottom:10px"><a href="javascript:history.back()">&larr; Back</a></div><div id="col-body"><div class="cp-sub">Loading collection...</div></div>');
+    cachedApi('/ComicsPlus/Collection?id=' + encodeURIComponent(id), 6 * 3600 * 1000, function (d) { if (d && S.colId === id) { drawCollection(d); } }).then(function (d) { S.colId = id; drawCollection(d); })
+      .catch(function (x) { var b = $('#col-body'); if (b) { b.innerHTML = '<div class="empty">' + esc(x.message) + '</div>'; } });
+  }
+  function drawCollection(d) {
+    var b = $('#col-body'); if (!b || !d) { return; }
+    S.col = d;
+    var state = d.inLibrary ? '<span class="chip ok">In library</span>' : d.requested ? '<span class="chip">Requested</span>' : '<button class="btn primary" data-act="reqcol">' + (d.available === false ? 'Request anyway' : 'Request the whole collection') + '</button>';
+    var avail = d.available === true ? '<div class="s" style="color:#6cc070;margin-top:8px">Available to download</div>' : d.available === false ? '<div class="s" style="color:#e0a040;margin-top:8px">Not found on GetComics yet, so it may not download.</div>' : '';
+    var books = (d.books || []).map(function (k) {
+      return '<div class="card" style="cursor:default"><div class="cover" style="background-image:url(\'' + esc(k.image) + '\')"><span class="badge">' + esc(k.number) + '</span></div><div class="meta"><div class="t">' + esc(k.name || ('Book ' + k.number)) + '</div><div class="s">' + esc((k.date || '').slice(0, 7)) + '</div></div></div>';
+    }).join('');
+    b.innerHTML = '<div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start"><div class="card" style="width:190px;flex:none;cursor:default"><div class="cover" style="background-image:url(\'' + esc(d.image) + '\')"><span class="badge">Collection</span></div></div>' +
+      '<div style="flex:1;min-width:260px;max-width:760px"><h1 style="margin:0 0 4px">' + esc(d.name) + '</h1><div class="cp-sub">' + esc(d.publisher) + ' &middot; ' + esc(d.year) + ' &middot; ' + d.issues + ' book' + (d.issues === 1 ? '' : 's') + ' in this collection</div>' +
+      (d.description ? '<p style="line-height:1.55;margin:14px 0">' + esc(d.description) + '</p>' : '') + '<div style="margin-top:14px">' + state + '</div>' + avail +
+      '<div class="cp-sub" style="margin-top:12px">One request asks for every book below. Downloads appear in your library as they arrive.</div></div></div>' +
+      (books ? '<h2 style="margin-top:30px">In this collection</h2><div class="grid">' + books + '</div>' : '');
+  }
+
   // ------------------------------------------------------------------ router
   function route() {
     var h = location.hash || '#/home'; var m;
@@ -536,6 +558,7 @@
     if (/^#\/library/.test(h)) { viewLibrary(); }
     else if ((m = /^#\/series\/(.+)$/.exec(h))) { viewSeries(decodeURIComponent(m[1])); }
     else if ((m = /^#\/motion\/?([\w-]*)$/i.exec(h))) { viewMotion(m[1]); }
+    else if ((m = /^#\/collection\/(\d+)/.exec(h))) { viewCollection(m[1]); }
     else if (/^#\/discover/.test(h)) { viewDiscover(); }
     else if (/^#\/requests/.test(h)) { viewRequests(); }
     else if (/^#\/bookmarks/.test(h)) { viewBookmarks(); }
@@ -553,6 +576,13 @@
     if (act) {
       var a = act.getAttribute('data-act');
       if (a === 'delbm') { e.stopPropagation(); api('DELETE', '/ComicsPlus/Bookmarks/' + act.getAttribute('data-id')).then(refreshMe).then(route); return; }
+      if (a === 'reqcol') {
+        e.stopPropagation(); var d = S.col; act.disabled = true; act.textContent = 'Requesting...';
+        api('POST', '/ComicsPlus/Requests', { comicId: d.comicId, name: d.name, year: d.year, publisher: d.publisher, image: d.image }).then(function (res) {
+          d.requested = true; drawCollection(d); toast(res.already ? 'Already requested.' : 'Requested. It is downloading now.');
+        }).catch(function (x) { act.disabled = false; act.textContent = 'Request the whole collection'; toast(x.message); });
+        return;
+      }
       if (a === 'req') {
         e.stopPropagation(); var box = act.closest('#rq-res, #dc-res'); var r = box._results[parseInt(act.getAttribute('data-i'), 10)];
         act.disabled = true; act.textContent = 'Requesting...';

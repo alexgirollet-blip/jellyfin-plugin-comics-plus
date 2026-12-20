@@ -15,6 +15,12 @@ public sealed record CreatorResult(string Name, bool Exact, IReadOnlyList<Discov
 /// <summary>One series shown on the Discover tab.</summary>
 public sealed record DiscoverItem(string ComicId, string Name, string Year, string Publisher, string Image, int Issues, string Url, string Description, string Date, bool? Available = null);
 
+/// <summary>One book inside a collected edition.</summary>
+public sealed record VolumeEntry(string Number, string Name, string Date, string Image);
+
+/// <summary>A series or collected edition with the books it holds.</summary>
+public sealed record VolumeDetail(DiscoverItem Info, IReadOnlyList<VolumeEntry> Books);
+
 /// <summary>
 /// Finds series with new or upcoming issues from ComicVine (the same catalogue Mylar3 uses). Read-only.
 /// ComicVine rate-limits, so each answer is kept for an hour.
@@ -397,6 +403,44 @@ public sealed class DiscoverClient : IDisposable
         }
 
         return found;
+    }
+
+    private readonly Dictionary<long, (DateTime At, VolumeDetail Detail)> _volumes = new();
+
+    /// <summary>Details and contents of one ComicVine volume (used for the collection page).</summary>
+    public async Task<VolumeDetail?> VolumeAsync(long id, CancellationToken ct)
+    {
+        if (id <= 0 || !IsConfigured) { return null; }
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_volumes.TryGetValue(id, out var hit) && hit.At > DateTime.UtcNow - TimeSpan.FromHours(24)) { return hit.Detail; }
+            var vol = await CallAsync($"volume/4050-{id.ToString(CultureInfo.InvariantCulture)}/?format=json&field_list=id,name,start_year,publisher,count_of_issues,image,deck,description,site_detail_url", ct).ConfigureAwait(false);
+            if (!vol.TryGetProperty("results", out var e) || e.ValueKind != JsonValueKind.Object) { return null; }
+            var pub = e.TryGetProperty("publisher", out var p) && p.ValueKind == JsonValueKind.Object ? Text(p, "name") : string.Empty;
+            var image = e.TryGetProperty("image", out var im) && im.ValueKind == JsonValueKind.Object ? Text(im, "medium_url") : string.Empty;
+            var plain = System.Text.RegularExpressions.Regex.Replace(Text(e, "description"), "<[^>]+>", " ");
+            plain = System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(plain), @"\s+", " ").Trim();
+            var desc = Text(e, "deck").Length > 0 ? Text(e, "deck") : (plain.Length > 400 ? plain[..400] + "..." : plain);
+            var page = await CallAsync($"issues/?format=json&limit=100&sort=cover_date:asc&field_list=issue_number,name,cover_date,image&filter=" + Uri.EscapeDataString($"volume:{id.ToString(CultureInfo.InvariantCulture)}"), ct).ConfigureAwait(false);
+            var books = Results(page).Select(i => new VolumeEntry(
+                Text(i, "issue_number"),
+                Text(i, "name"),
+                Text(i, "cover_date"),
+                i.TryGetProperty("image", out var ii) && ii.ValueKind == JsonValueKind.Object ? Text(ii, "medium_url") : string.Empty))
+                .OrderBy(b => double.TryParse(b.Number, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : double.MaxValue)
+                .ToList();
+            var detail = new VolumeDetail(
+                new DiscoverItem(id.ToString(CultureInfo.InvariantCulture), Text(e, "name"), Text(e, "start_year"), pub, image, Math.Max((int)Num(e, "count_of_issues"), books.Count), Text(e, "site_detail_url"), desc, string.Empty),
+                books);
+            if (_volumes.Count > 100) { _volumes.Clear(); }
+            _volumes[id] = (DateTime.UtcNow, detail);
+            return detail;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     private async Task<JsonElement> CallAsync(string path, CancellationToken ct)
