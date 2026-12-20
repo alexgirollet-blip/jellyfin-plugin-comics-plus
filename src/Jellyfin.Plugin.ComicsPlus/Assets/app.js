@@ -897,6 +897,8 @@
   // ------------------------------------------------------------------ cinema: watch a comic like a movie
   // The camera glides over each page, panel by panel, at a readable pace. Nothing to press once it starts.
   var CINE_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+  var CINE_TRANS = ['fade', 'book', 'flow'], CINE_TRANS_ICON = { fade: '&#9680;', book: '&#128214;', flow: '&#127744;' }, CINE_TRANS_NAME = { fade: 'Fade', book: 'Page turn', flow: 'Immersive flow' };
+  function cineTrans() { var v = localStorage.getItem('cp-cine-trans'); return CINE_TRANS.indexOf(v) >= 0 ? v : 'fade'; }
   function cineSavedSpeed() { var v = parseFloat(localStorage.getItem('cp-cine-speed')); return CINE_SPEEDS.indexOf(v) >= 0 ? v : 1; }
 
   // Finds the panels on a page by looking for the gutters between them (a recursive cut, rows then columns).
@@ -1039,14 +1041,16 @@
     if (r.panel) { togglePanel(); }
     var ov = document.createElement('div'); ov.className = 'rd-cine';
     ov.innerHTML = '<div class="cine-view"><img class="cine-img" alt=""></div><div class="cine-hud"><button class="ib" data-c="prev" title="Previous page">&#9198;</button><button class="ib" data-c="pause" title="Pause (Space)">&#10074;&#10074;</button><button class="ib" data-c="next" title="Next page">&#9197;</button>' +
-      '<span class="cine-sep"></span><button class="ib cine-smart" data-c="smart" title="Smart pacing: lingers on text and detail, subtle shake on explosions">&#10024;</button><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
+      '<span class="cine-sep"></span><button class="ib cine-smart" data-c="smart" title="Smart pacing: lingers on text and detail, subtle shake on explosions">&#10024;</button><button class="ib cine-trans" data-c="trans" title="Page transition"></button><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
       '<span class="cine-sep"></span><span class="cine-pg"></span><button class="ib" data-c="exit" title="Stop watching (Esc)">&#10005;</button></div>';
     r.el.appendChild(ov);
-    var c = r.cine = { el: ov, speed: cineSavedSpeed(), smart: localStorage.getItem('cp-cine-smart') !== '0', paused: false, gen: 0, page: r.page, idleT: null };
+    var c = r.cine = { el: ov, speed: cineSavedSpeed(), smart: localStorage.getItem('cp-cine-smart') !== '0', trans: cineTrans(), paused: false, gen: 0, page: r.page, idleT: null };
     var speedEl = $('.cine-speed', ov);
+    function showTrans() { var b = $('.cine-trans', ov); b.innerHTML = CINE_TRANS_ICON[c.trans]; b.title = 'Page transition: ' + CINE_TRANS_NAME[c.trans] + ' (click to change)'; }
+    c.showTrans = showTrans;
     function showSpeed() { speedEl.textContent = c.speed + '\u00d7'; }
     function wake() { ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000); }
-    showSpeed(); wake(); ov.querySelector('.cine-smart').classList.toggle('off', !c.smart);
+    showSpeed(); wake(); ov.querySelector('.cine-smart').classList.toggle('off', !c.smart); showTrans();
     ov.addEventListener('mousemove', wake); ov.addEventListener('touchstart', wake, { passive: true });
     ov.addEventListener('click', function (e) {
       var b = e.target.closest('[data-c]'); wake();
@@ -1070,6 +1074,7 @@
       c.page = Math.max(0, np); cineRun(c, ++c.gen);
     }
     else if (cmd === 'smart') { c.smart = !c.smart; localStorage.setItem('cp-cine-smart', c.smart ? '1' : '0'); $('.cine-smart', ov).classList.toggle('off', !c.smart); toast(c.smart ? 'Smart pacing on' : 'Smart pacing off (even pacing)'); c.gen++; cineRun(c, c.gen); }
+    else if (cmd === 'trans') { c.trans = CINE_TRANS[(CINE_TRANS.indexOf(c.trans) + 1) % CINE_TRANS.length]; localStorage.setItem('cp-cine-trans', c.trans); c.showTrans(); toast('Page transition: ' + CINE_TRANS_NAME[c.trans]); }
     else if (cmd === 'skip' || cmd === 'back') { c.jump = cmd === 'skip' ? 1 : -1; if (c.paused) { c.paused = false; $('[data-c=pause]', ov).innerHTML = '&#10074;&#10074;'; } return; } // arrows never raise the toolbar
     else if (cmd === 'exit') { stopCinema(); }
     ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000);
@@ -1103,33 +1108,54 @@
       var st = r.settings; img.style.filter = st.night ? 'brightness(' + (1 - st.dim / 100) + ') sepia(' + (st.warm / 160).toFixed(2) + ')' : '';
       img.src = im.src; img.style.width = iw + 'px'; img.style.height = ih + 'px';
       var stops = cineStops(im, i === 0, !!st.rtl, vw, vh, c.smart);
-      img.style.transition = 'none'; img.style.transform = cineTransform(stops[0], iw, ih, vw, vh); void img.offsetWidth;
-      view.style.opacity = '1';
       var startN = c.startLast ? stops.length - 1 : 0; c.startLast = false; c.jump = 0;
-      img.style.transform = cineTransform(stops[startN], iw, ih, vw, vh); void img.offsetWidth;
-      view.style.opacity = '1';
+      var carry = c.carry; c.carry = null; var flowIn = carry === 'flow' && stops.length > 1 && startN === 0; if (flowIn) { startN = 1; }
+      var s0 = stops[startN];
+      img.style.transition = 'none';
+      img.style.transform = flowIn ? cineTransform({ s: s0.s * 1.12, cx: s0.cx, cy: s0.cy - 0.08 * vh / s0.s }, iw, ih, vw, vh) : cineTransform(s0, iw, ih, vw, vh);
+      void img.offsetWidth;
+      if (carry === 'book') {
+        view.style.transition = 'none'; view.style.transformOrigin = 'left center'; view.style.transform = 'perspective(1600px) rotateY(14deg)'; view.style.opacity = '0'; void view.offsetWidth;
+        view.style.transition = 'transform .45s ease-out, opacity .35s'; view.style.transform = 'perspective(1600px) rotateY(0deg)'; view.style.opacity = '1';
+        setTimeout(function () { view.style.transition = ''; view.style.transform = ''; view.style.transformOrigin = ''; }, 520);
+      } else if (carry === 'flow') { view.style.transition = 'opacity .4s ease-out'; view.style.opacity = '1'; setTimeout(function () { view.style.transition = ''; }, 460); }
+      else { view.style.transition = ''; view.style.transform = ''; view.style.opacity = '1'; }
       function nextPage() {
-        view.style.opacity = '0';
-        return cineWait(c, gen, 0.5).then(function (ok2) {
+        var done = function (ok2) {
           if (!ok2 || !live()) { return; }
           if (i + 1 >= r.count) { stopCinema(); showEnd(); return; }
           c.page = i + 1; cineRun(c, ++c.gen);
-        });
+        };
+        if (c.trans === 'book' && i + 1 < r.count) {
+          c.carry = 'book'; view.style.transformOrigin = 'left center'; view.style.transition = 'transform .45s ease-in, opacity .45s ease-in';
+          view.style.transform = 'perspective(1600px) rotateY(-86deg)'; view.style.opacity = '0.15';
+          return cineWait(c, gen, 0.5).then(done);
+        }
+        if (c.trans === 'flow' && i + 1 < r.count) {
+          var ls = stops[stops.length - 1]; c.carry = 'flow';
+          img.style.transition = 'transform .6s cubic-bezier(.5,0,1,1)';
+          img.style.transform = cineTransform({ s: ls.s * 1.12, cx: ls.cx, cy: ls.cy + 0.08 * vh / ls.s }, iw, ih, vw, vh);
+          view.style.transition = 'opacity .45s ease-in .12s'; view.style.opacity = '0';
+          return cineWait(c, gen, 0.6).then(done);
+        }
+        view.style.opacity = '0';
+        return cineWait(c, gen, 0.5).then(done);
       }
       function at(n, first) { // show stop n, wait out its dwell; arrow keys set c.jump to move by whole stops
         if (!live()) { return; }
         if (n < 0) { if (i <= 0) { n = 0; } else { c.page = i - 1; c.startLast = true; cineRun(c, ++c.gen); return; } }
         if (n >= stops.length) { return nextPage(); }
-        var stop = stops[n], move = first === 2 ? 0 : (first === 3 ? 0.55 : (stop.slow ? stop.dwell : 0.95)), arrive = move;
-        img.style.transition = move === 0 ? 'none' : 'transform ' + (move / (first === 3 ? 1 : c.speed)).toFixed(2) + 's ' + (stop.slow && first !== 3 ? 'linear' : 'cubic-bezier(.45,0,.2,1)');
+        var stop = stops[n], move = first === 2 ? 0 : (first === 3 ? 0.55 : (first === 4 ? 0.8 : (stop.slow ? stop.dwell : 0.95))), arrive = move, fixed = first === 3 || first === 4;
+        img.style.transition = move === 0 ? 'none' : 'transform ' + (move / (fixed ? 1 : c.speed)).toFixed(2) + 's ' + (stop.slow && !fixed ? 'linear' : (first === 4 ? 'cubic-bezier(.15,.7,.2,1)' : 'cubic-bezier(.45,0,.2,1)'));
         img.style.transform = cineTransform(stop, iw, ih, vw, vh);
         if (c.smart && stop.boom) { setTimeout(function () { if (live() && !c.paused) { view.classList.remove('shake'); void view.offsetWidth; view.classList.add('shake'); } }, Math.max(0, (arrive * 0.8 / c.speed) * 1000)); }
-        return cineWait(c, gen, (first === 3 ? 0.4 : move * (stop.slow ? 1 : 0.9)) + (stop.slow ? 0.2 : stop.dwell)).then(function (ok) {
+        return cineWait(c, gen, (first === 3 ? 0.4 : (first === 4 ? 0.7 : move * (stop.slow ? 1 : 0.9))) + (stop.slow ? 0.2 : stop.dwell)).then(function (ok) {
           if (!ok || !live()) { return; }
           if (ok === 'j') { var j = c.jump; c.jump = 0; return at(n + j, 3); }
           return at(n + 1, 0);
         });
       }
+      if (flowIn) { return at(startN, 4); }
       return cineWait(c, gen, 0.45).then(function (ok) {
         if (!ok || !live()) { return; }
         if (ok === 'j') { var j = c.jump; c.jump = 0; return at(startN + j, 3); }
