@@ -945,24 +945,75 @@
     cut(0, 0, w, h, 0, 0, false);
     var total = w * h, list = out.filter(function (r) { return (r[2] - r[0]) * (r[3] - r[1]) >= total * 0.02; });
     var cover = list.reduce(function (a, r) { return a + (r[2] - r[0]) * (r[3] - r[1]); }, 0);
-    if (list.length < 2 || list.length > 16 || cover < total * 0.35) { return []; }
-    return list.map(function (r) { return { x: r[0] / w, y: r[1] / h, w: (r[2] - r[0]) / w, h: (r[3] - r[1]) / h }; });
+    var none = list.length < 2 || list.length > 16 || cover < total * 0.35;
+    var res = list.map(function (r) { return { x: r[0] / w, y: r[1] / h, w: (r[2] - r[0]) / w, h: (r[3] - r[1]) / h }; });
+    if (none) { res = []; }
+    res.px = px; res.pw = w; res.ph = h; return res;
+  }
+
+  // Smart watch mode: how long should the camera stay on this panel? Everything is measured from the pixels, no network.
+  // words: speech and caption text (bright balloons with dark marks inside); detail: edge density; boom: an explosion-like burst.
+  function panelMetrics(px, w, h, p) {
+    var x0 = Math.max(0, Math.round(p.x * w)), y0 = Math.max(0, Math.round(p.y * h)), x1 = Math.min(w, Math.round((p.x + p.w) * w)), y1 = Math.min(h, Math.round((p.y + p.h) * h));
+    var pw = x1 - x0, ph = y1 - y0, area = pw * ph; if (area < 64) { return { words: 0, detail: 0, boom: 0 }; }
+    var cell = 8, textCells = 0, cx, cy, x, y, i, edges = 0, warm = 0, hot = 0, n = 0, prev;
+    for (cy = y0; cy + cell <= y1; cy += cell) {
+      for (cx = x0; cx + cell <= x1; cx += cell) {
+        var bright = 0, dark = 0, flips = 0;
+        for (y = cy; y < cy + cell; y++) {
+          prev = -1;
+          for (x = cx; x < cx + cell; x++) {
+            i = (y * w + x) * 4; var l = (px[i] * 30 + px[i + 1] * 59 + px[i + 2] * 11) / 100;
+            if (l > 205) { bright++; } else if (l < 95) { dark++; }
+            var st = l > 150 ? 1 : 0; if (prev >= 0 && st !== prev) { flips++; } prev = st;
+          }
+        }
+        // a balloon cell is mostly paper white, with a few dark strokes that cross it
+        if (bright >= 26 && dark >= 4 && dark <= 26 && flips >= 6) { textCells++; }
+      }
+    }
+    for (y = y0 + 1; y < y1 - 1; y += 2) {
+      for (x = x0 + 1; x < x1 - 1; x += 2) {
+        i = (y * w + x) * 4; var r0 = px[i], g0 = px[i + 1], b0 = px[i + 2], l0 = (r0 * 30 + g0 * 59 + b0 * 11) / 100;
+        var j = i + 4, k = i + w * 4, lr = (px[j] * 30 + px[j + 1] * 59 + px[j + 2] * 11) / 100, ld = (px[k] * 30 + px[k + 1] * 59 + px[k + 2] * 11) / 100;
+        if (Math.abs(l0 - lr) + Math.abs(l0 - ld) > 38) { edges++; }
+        if (r0 > 190 && g0 > 110 && b0 < 130 && r0 - b0 > 90) { warm++; if (g0 > 170) { hot++; } }
+        n++;
+      }
+    }
+    var words = textCells * 0.6, detail = n ? clamp((edges / n - 0.2) / 0.4, 0, 1) : 0, warmF = n ? warm / n : 0, hotF = n ? hot / n : 0;
+    var boom = clamp((warmF - 0.10) / 0.18, 0, 1) * clamp(hotF / 0.04, 0.4, 1);
+    return { words: words, detail: detail, boom: boom };
+  }
+  // dwell in "movie seconds" at 1x: reading time + a look at the art + a beat for big moments
+  function smartDwell(m, areaFrac) {
+    var read = m.words * 0.25, look = 0.7 + m.detail * 2.4, big = clamp((areaFrac - 0.28) * 4, 0, 1.6) + m.boom * 1.4;
+    return clamp(0.9 + read + look + big, 1.3, 13);
   }
 
   // Camera stops for one page: a wide shot, then a close shot of each panel.
-  function cineStops(img, first, rtl, vw, vh) {
+  function cineStops(img, first, rtl, vw, vh, smart) {
     var iw = img.naturalWidth, ih = img.naturalHeight, fit = Math.min(vw / iw, vh / ih), maxS = fit * 3.4;
     var stops = [{ s: fit, cx: iw / 2, cy: ih / 2, dwell: first ? 2.6 : 1.2, slow: false }];
     if (first) { return stops; }
     var panels = detectPanels(img, rtl);
+    if (smart) { window.__cpLast = panels; }
     if (panels.length >= 2) {
       panels.forEach(function (p) {
         var pw = p.w * iw, ph = p.h * ih, s = clamp(Math.min(vw / (pw * 1.06), vh / (ph * 1.06)), fit, maxS), frac = p.w * p.h;
-        stops.push({ s: s, cx: (p.x + p.w / 2) * iw, cy: (p.y + p.h / 2) * ih, dwell: 1.7 + 3.4 * Math.sqrt(frac), slow: false });
+        var stop = { s: s, cx: (p.x + p.w / 2) * iw, cy: (p.y + p.h / 2) * ih, dwell: 1.7 + 3.4 * Math.sqrt(frac), slow: false };
+        if (smart && panels.px) { var m = panelMetrics(panels.px, panels.pw, panels.ph, p); stop.dwell = smartDwell(m, frac); stop.boom = m.boom > 0.55; stop.words = Math.round(m.words); }
+        stops.push(stop);
       });
     } else {
       var sBand = clamp(Math.min(vw / iw, vh / (ih * 0.42)), fit, maxS);
-      if (ih / iw > 1.15 && sBand > fit * 1.25) { [0.22, 0.5, 0.78].forEach(function (f) { stops.push({ s: sBand, cx: iw / 2, cy: ih * f, dwell: 2.8, slow: false }); }); }
+      if (ih / iw > 1.15 && sBand > fit * 1.25) {
+        [0.22, 0.5, 0.78].forEach(function (f) {
+          var stop = { s: sBand, cx: iw / 2, cy: ih * f, dwell: 2.8, slow: false };
+          if (smart && panels.px) { var m = panelMetrics(panels.px, panels.pw, panels.ph, { x: 0, y: Math.max(0, f - 0.21), w: 1, h: 0.42 }); stop.dwell = smartDwell(m, 0.3); stop.boom = m.boom > 0.55; stop.words = Math.round(m.words); stop.m = m; }
+          stops.push(stop);
+        });
+      }
       else { stops.push({ s: Math.min(fit * 1.18, maxS), cx: iw / 2, cy: ih / 2, dwell: 3.6, slow: true }); }
     }
     return stops;
@@ -987,14 +1038,14 @@
     if (r.panel) { togglePanel(); }
     var ov = document.createElement('div'); ov.className = 'rd-cine';
     ov.innerHTML = '<div class="cine-view"><img class="cine-img" alt=""></div><div class="cine-hud"><button class="ib" data-c="prev" title="Previous page">&#9198;</button><button class="ib" data-c="pause" title="Pause (Space)">&#10074;&#10074;</button><button class="ib" data-c="next" title="Next page">&#9197;</button>' +
-      '<span class="cine-sep"></span><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
+      '<span class="cine-sep"></span><button class="ib cine-smart" data-c="smart" title="Smart pacing: lingers on text and detail, subtle shake on explosions">&#10024;</button><button class="ib" data-c="slow" title="Slower (Down)">&minus;</button><span class="cine-speed"></span><button class="ib" data-c="fast" title="Faster (Up)">+</button>' +
       '<span class="cine-sep"></span><span class="cine-pg"></span><button class="ib" data-c="exit" title="Stop watching (Esc)">&#10005;</button></div>';
     r.el.appendChild(ov);
-    var c = r.cine = { el: ov, speed: cineSavedSpeed(), paused: false, gen: 0, page: r.page, idleT: null };
+    var c = r.cine = { el: ov, speed: cineSavedSpeed(), smart: localStorage.getItem('cp-cine-smart') !== '0', paused: false, gen: 0, page: r.page, idleT: null };
     var speedEl = $('.cine-speed', ov);
     function showSpeed() { speedEl.textContent = c.speed + '\u00d7'; }
     function wake() { ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000); }
-    showSpeed(); wake();
+    showSpeed(); wake(); ov.querySelector('.cine-smart').classList.toggle('off', !c.smart);
     ov.addEventListener('mousemove', wake); ov.addEventListener('touchstart', wake, { passive: true });
     ov.addEventListener('click', function (e) {
       var b = e.target.closest('[data-c]'); wake();
@@ -1017,6 +1068,7 @@
       if (np >= r.count) { stopCinema(); showEnd(); return; }
       c.page = Math.max(0, np); cineRun(c, ++c.gen);
     }
+    else if (cmd === 'smart') { c.smart = !c.smart; localStorage.setItem('cp-cine-smart', c.smart ? '1' : '0'); $('.cine-smart', ov).classList.toggle('off', !c.smart); toast(c.smart ? 'Smart pacing on' : 'Smart pacing off (even pacing)'); c.gen++; cineRun(c, c.gen); }
     else if (cmd === 'exit') { stopCinema(); }
     ov.classList.remove('idle'); clearTimeout(c.idleT); c.idleT = setTimeout(function () { ov.classList.add('idle'); }, 3000);
   }
@@ -1048,7 +1100,7 @@
       var vw = view.clientWidth, vh = view.clientHeight, iw = im.naturalWidth, ih = im.naturalHeight;
       var st = r.settings; img.style.filter = st.night ? 'brightness(' + (1 - st.dim / 100) + ') sepia(' + (st.warm / 160).toFixed(2) + ')' : '';
       img.src = im.src; img.style.width = iw + 'px'; img.style.height = ih + 'px';
-      var stops = cineStops(im, i === 0, !!st.rtl, vw, vh);
+      var stops = cineStops(im, i === 0, !!st.rtl, vw, vh, c.smart);
       img.style.transition = 'none'; img.style.transform = cineTransform(stops[0], iw, ih, vw, vh); void img.offsetWidth;
       view.style.opacity = '1';
       var chain = cineWait(c, gen, 0.45);
@@ -1058,7 +1110,9 @@
           var move = n === 0 ? 0 : (stop.slow ? stop.dwell : 0.95);
           img.style.transition = n === 0 ? 'none' : 'transform ' + (move / c.speed).toFixed(2) + 's ' + (stop.slow ? 'linear' : 'cubic-bezier(.45,0,.2,1)');
           img.style.transform = cineTransform(stop, iw, ih, vw, vh);
-          return cineWait(c, gen, (n === 0 ? 0 : move * (stop.slow ? 1 : 0.9)) + (stop.slow ? 0.2 : stop.dwell));
+          var arrive = n === 0 ? 0 : move * (stop.slow ? 1 : 0.9);
+          if (c.smart && stop.boom) { setTimeout(function () { if (live() && !c.paused) { view.classList.remove('shake'); void view.offsetWidth; view.classList.add('shake'); } }, Math.max(0, (arrive * 0.8 / c.speed) * 1000)); }
+          return cineWait(c, gen, arrive + (stop.slow ? 0.2 : stop.dwell));
         });
       });
       return chain.then(function (ok) {

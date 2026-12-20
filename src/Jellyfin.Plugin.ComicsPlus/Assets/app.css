@@ -168,6 +168,10 @@ h2:first-child { margin-top: 4px; }
 .ord-row .card { flex: 0 0 150px; width: 150px; }
 
 /* cinema: watch a comic like a movie */
+.cine-smart.off { opacity: .4; }
+.cine-view.shake { animation: cine-shake .55s linear 1; }
+@keyframes cine-shake { 0% { transform: translate(0,0); } 12% { transform: translate(-3px,2px); } 26% { transform: translate(3px,-2px); } 40% { transform: translate(-2px,-2px); } 55% { transform: translate(2px,1px); } 72% { transform: translate(-1px,1px); } 100% { transform: translate(0,0); } }
+@media (prefers-reduced-motion: reduce) { .cine-view.shake { animation: none; } }
 .rd-cine { position: absolute; inset: 0; z-index: 9; background: #000; }
 .rd-cine.idle { cursor: none; }
 .cine-view { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .45s ease; }
