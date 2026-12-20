@@ -387,6 +387,7 @@
     $('#dc-clear').addEventListener('click', function () { S.dc.q = ''; $('#dc-q').value = ''; viewDiscover(); });
     S.dc.q = '';
     drawDiscover();
+    if (EMBED) { try { $('#dc-q').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     var mode = S.dc.mode, live = mode === 'new' || mode === 'upcoming';
     if (live ? S.dc.data[mode] : S.dc.cur) { return; }
     var path = live ? '/ComicsPlus/Discover?mode=' + mode : '/ComicsPlus/Curated';

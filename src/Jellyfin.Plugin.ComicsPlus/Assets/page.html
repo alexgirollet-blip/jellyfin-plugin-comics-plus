@@ -1,10 +1,10 @@
 <div class="comicsplus-page-host" style="margin:-1em -1em 0;">
-  <iframe id="comicsplus-frame" title="Comics" style="width:100%;height:calc(100vh - 7.5em);min-height:420px;border:0;display:block;background:#101010" allow="fullscreen"></iframe>
+  <iframe id="comicsplus-frame" title="Discover comics" style="width:100%;height:calc(100vh - 7.5em);min-height:420px;border:0;display:block;background:#101010" allow="fullscreen"></iframe>
 </div>
 <script>
     (function () {
         var f = document.getElementById('comicsplus-frame');
         if (!f) { return; }
-        f.src = window.ApiClient ? window.ApiClient.getUrl('ComicsPlus/app') + '?embed=1' : '../ComicsPlus/app?embed=1';
+        f.src = window.ApiClient ? window.ApiClient.getUrl('ComicsPlus/app') + '?embed=1#/discover' : '../ComicsPlus/app?embed=1#/discover';
     })();
 </script>

@@ -53,7 +53,7 @@ public sealed class EntryPointRegistrar
                 {
                     ["Id"] = PluginPagesId,
                     ["Url"] = "/ComicsPlus/page",
-                    ["DisplayText"] = "Comics",
+                    ["DisplayText"] = "Discover comics",
                     ["Icon"] = "auto_stories",
                 });
                 if (error is not null)
