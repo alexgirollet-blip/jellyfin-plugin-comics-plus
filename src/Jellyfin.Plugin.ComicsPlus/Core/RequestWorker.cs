@@ -31,7 +31,17 @@ public sealed class RequestWorker : BackgroundService
             await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
-                await RunOnceAsync(stoppingToken).ConfigureAwait(false);
+                try
+                {
+                    await RunOnceAsync(stoppingToken).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // the worker must never die: a stuck request is retried on the next pass
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+                {
+                    _logger.LogWarning(ex, "Comics Plus: request worker pass failed, will retry");
+                }
+
                 await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken).ConfigureAwait(false);
             }
         }
@@ -55,7 +65,7 @@ public sealed class RequestWorker : BackgroundService
                 await FinishAsync(r, ct).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // one bad request must not stop the others
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
 #pragma warning restore CA1031
             {
                 _logger.LogWarning(ex, "Comics Plus: could not finish request {Name}", r.Name);
@@ -74,6 +84,15 @@ public sealed class RequestWorker : BackgroundService
         var issues = await _mylar.GetIssuesAsync(r.ComicId, ct).ConfigureAwait(false);
         if (issues is null || issues.Count == 0)
         {
+            // Mylar3 drops an add that arrives just as its import thread finishes. Ask again every couple of minutes.
+            if (r.Attempts > 0 && r.Attempts % 4 == 0)
+            {
+                try { await _mylar.AddComicAsync(r.ComicId, ct).ConfigureAwait(false); }
+#pragma warning disable CA1031
+                catch (Exception ex) when (!ct.IsCancellationRequested) { _logger.LogWarning("Comics Plus: re-adding {Name} failed: {Message}", r.Name, ex.Message); }
+#pragma warning restore CA1031
+            }
+
             _store.Update(r.Id, x =>
             {
                 x.Attempts++;
@@ -97,11 +116,6 @@ public sealed class RequestWorker : BackgroundService
             queued++;
         }
 
-        if (queued > 0)
-        {
-            await _mylar.ForceSearchAsync(ct).ConfigureAwait(false);
-        }
-
         _store.Update(r.Id, x =>
         {
             x.Stage = "Queued";
@@ -109,5 +123,18 @@ public sealed class RequestWorker : BackgroundService
             x.Message = queued > 0 ? $"Searching for {queued} issue{(queued == 1 ? string.Empty : "s")}." : "Nothing more to search for.";
         });
         _logger.LogInformation("Comics Plus: request {Name} queued {Count} issues", r.Name, queued);
+
+        if (queued > 0)
+        {
+            // Mylar3 answers forceSearch only after it has searched, which can take minutes. The issues are already
+            // marked Wanted, so a slow answer is fine: do not wait for it.
+            _ = Task.Run(async () =>
+            {
+                try { await _mylar.ForceSearchAsync(CancellationToken.None).ConfigureAwait(false); }
+#pragma warning disable CA1031
+                catch (Exception ex) { _logger.LogInformation("Comics Plus: forceSearch did not answer in time ({Message}); Mylar3 keeps searching", ex.Message); }
+#pragma warning restore CA1031
+            }, CancellationToken.None);
+        }
     }
 }
