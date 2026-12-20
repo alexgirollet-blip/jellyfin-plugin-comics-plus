@@ -126,4 +126,28 @@ public class CoreTests
         Assert.True(ironMan > foreign);
         Assert.True(foreign > unrelated);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task MylarPlainTextAnswersAreNotErrors()
+    {
+        var factory = new FakeFactory(new StubHandler("OK"));
+        var mylar = new Jellyfin.Plugin.ComicsPlus.Core.MylarClient(factory, () => ("http://mylar.test", "k"));
+        await mylar.QueueIssueAsync("1", System.Threading.CancellationToken.None);
+        await mylar.ForceSearchAsync(System.Threading.CancellationToken.None);
+    }
+
+    private sealed class StubHandler : System.Net.Http.HttpMessageHandler
+    {
+        private readonly string _body;
+        public StubHandler(string body) { _body = body; }
+        protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+            => System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(_body) });
+    }
+
+    private sealed class FakeFactory : System.Net.Http.IHttpClientFactory
+    {
+        private readonly System.Net.Http.HttpMessageHandler _h;
+        public FakeFactory(System.Net.Http.HttpMessageHandler h) { _h = h; }
+        public System.Net.Http.HttpClient CreateClient(string name) => new(_h, disposeHandler: false);
+    }
 }

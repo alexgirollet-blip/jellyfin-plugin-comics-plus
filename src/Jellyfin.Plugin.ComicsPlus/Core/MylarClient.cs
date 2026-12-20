@@ -53,6 +53,13 @@ public sealed class MylarClient
             throw new InvalidOperationException($"Mylar3 answered {(int)resp.StatusCode}.");
         }
 
+        // queueIssue, forceSearch and a few other Mylar3 commands answer with plain text ("OK"), not JSON.
+        var trimmed = body.AsSpan().TrimStart();
+        if (trimmed.Length == 0 || (trimmed[0] != '{' && trimmed[0] != '['))
+        {
+            return default;
+        }
+
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement.Clone();
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("success", out var ok) && ok.ValueKind == JsonValueKind.False)
