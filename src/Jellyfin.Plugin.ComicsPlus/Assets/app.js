@@ -770,11 +770,61 @@
     }
   }
 
+  // Page size from the file header, without decoding the picture (decoding five 2000x3000 pages at once is what chokes a TV).
+  function imageSize(blob) {
+    return blob.slice(0, 131072).arrayBuffer().then(function (buf) {
+      var v = new DataView(buf), n = buf.byteLength, o;
+      if (n > 24 && v.getUint32(0) === 0x89504e47) { return { w: v.getUint32(16), h: v.getUint32(20) }; }
+      if (n > 4 && v.getUint16(0) === 0xffd8) {
+        o = 2;
+        while (o + 9 < n) {
+          if (v.getUint8(o) !== 0xff) { o++; continue; }
+          var mk = v.getUint8(o + 1);
+          if (mk === 0xff) { o++; continue; }
+          if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) { return { w: v.getUint16(o + 7), h: v.getUint16(o + 5) }; }
+          o += 2 + v.getUint16(o + 2);
+        }
+      }
+      if (n > 30 && v.getUint32(0) === 0x52494646 && v.getUint32(8) === 0x57454250) {
+        var t = v.getUint32(12);
+        if (t === 0x56503820) { return { w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff }; }
+        if (t === 0x5650384c) { var b = v.getUint32(21, true); return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }; }
+        if (t === 0x56503858) { return { w: (v.getUint8(24) | v.getUint8(25) << 8 | v.getUint8(26) << 16) + 1, h: (v.getUint8(27) | v.getUint8(28) << 8 | v.getUint8(29) << 16) + 1 }; }
+      }
+      return null;
+    }).catch(function () { return null; });
+  }
+  // TVs have little memory: re-encode each page at screen size, one at a time.
+  var tvQueue = Promise.resolve();
+  function shrinkForTv(blob) {
+    var job = tvQueue.then(function () {
+      return new Promise(function (res) {
+        var u = URL.createObjectURL(blob), im = new Image();
+        im.onload = function () {
+          try {
+            var L = Math.max(im.naturalWidth, im.naturalHeight), MAX = 1800;
+            if (L <= MAX) { URL.revokeObjectURL(u); res(blob); return; }
+            var k = MAX / L, cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+            cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+            im.onerror = null; URL.revokeObjectURL(u);
+            cv.toBlob(function (out) { cv.width = cv.height = 1; res(out || blob); }, 'image/jpeg', 0.86);
+          } catch (e) { URL.revokeObjectURL(u); res(blob); }
+        };
+        im.onerror = function () { URL.revokeObjectURL(u); res(blob); };
+        im.src = u;
+      });
+    });
+    tvQueue = job.then(function () { }, function () { });
+    return job;
+  }
   function pageUrl(i) {
     if (!RD || i < 0 || i >= RD.count) { return Promise.reject(new Error('range')); }
     var m = RD.urls; var id = RD.norm;
     if (!m[i]) {
-      m[i] = fetch(PREFIX + '/ComicsPlus/Books/' + id + '/Pages/' + i, { headers: hdr() }).then(function (r) { if (!r.ok) { throw new Error('page ' + r.status); } return r.blob(); }).then(function (b) { return URL.createObjectURL(b); });
+      var rd = RD;
+      m[i] = fetch(PREFIX + '/ComicsPlus/Books/' + id + '/Pages/' + i, { headers: hdr() }).then(function (r) { if (!r.ok) { throw new Error('page ' + r.status); } return r.blob(); })
+        .then(function (b) { return imageSize(b).then(function (d) { if (d && rd.dims) { rd.dims[i] = d; } return TV ? shrinkForTv(b) : b; }); })
+        .then(function (b) { return URL.createObjectURL(b); });
       m[i].catch(function () { delete m[i]; });
     }
     return m[i];
@@ -783,6 +833,7 @@
     if (!RD || i < 0 || i >= RD.count || RD.dims[i]) { return Promise.resolve(); }
     var r = RD;
     return pageUrl(i).then(function (u) {
+      if (r.dims[i]) { return; }
       return new Promise(function (res) { var im = new Image(); im.onload = function () { r.dims[i] = { w: im.naturalWidth, h: im.naturalHeight }; res(); }; im.onerror = function () { r.dims[i] = { w: 1, h: 1.4 }; res(); }; im.src = u; });
     }).catch(function () { r.dims[i] = { w: 1, h: 1.4 }; });
   }
@@ -818,12 +869,12 @@
     }).catch(function () { if (RD && token === r.nav) { $('.rd-stage', r.el).innerHTML = '<div class="rd-msg">Could not load this page. <button class="btn" onclick="location.reload()">Reload</button></div>'; } });
   }
   function prefetch() {
-    var p = RD.page; var hi = p + (RD.spread.length) + 4;
+    var p = RD.page; var hi = p + (RD.spread.length) + (TV ? 1 : 3);
     for (var i = p + RD.spread.length; i <= hi && i < RD.count; i++) { (function (k) { ensureDim(k); })(i); }
     if (p > 0) { ensureDim(p - 1); }
     Object.keys(RD.urls).forEach(function (k) {
       var n = parseInt(k, 10);
-      if (n < p - 4 || n > hi + 4) { var pr = RD.urls[k]; delete RD.urls[k]; pr.then(function (u) { URL.revokeObjectURL(u); }, function () { }); }
+      if (n < p - (TV ? 1 : 3) || n > hi + (TV ? 1 : 3)) { var pr = RD.urls[k]; delete RD.urls[k]; pr.then(function (u) { URL.revokeObjectURL(u); }, function () { }); }
     });
   }
   function updateChrome() {
@@ -1129,7 +1180,7 @@
           if (i + 1 >= r.count) { stopCinema(); showEnd(); return; }
           c.page = i + 1; cineRun(c, ++c.gen);
         };
-        if (c.trans === 'book' && i + 1 < r.count) {
+        if (c.trans === 'book' && !TV && i + 1 < r.count) {
           c.carry = 'book'; view.style.transformOrigin = 'left center'; view.style.transition = 'transform .45s ease-in, opacity .45s ease-in';
           view.style.transform = 'perspective(1600px) rotateY(-86deg)'; view.style.opacity = '0.15';
           return cineWait(c, gen, 0.5).then(done);
